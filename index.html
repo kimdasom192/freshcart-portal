@@ -5204,7 +5204,7 @@ span.ck{cursor:default}
     if (!co) co = /고메/.test(fileName) ? 'gourmet' : /마초/.test(fileName) ? 'macho' : null;
     const I = n => cols.indexOf(n);
     const nameI = cols.findIndex(c => c.startsWith('품목명'));
-    const ix = { no: I('일자-No.'), code: I('품목코드'), qty: I('수량'), price: I('단가'), sup: I('공급가액'), vat: I('부가세'), memo: I('적요'), store: (role === 'store') ? I('거래처명') : -1, cust: I('거래처명'), search: I('검색창내용'), supp: cols.lastIndexOf('거래처코드') };
+    const ix = { no: I('일자-No.'), code: I('품목코드'), qty: I('수량'), price: I('단가'), sup: I('공급가액'), vat: I('부가세'), memo: I('적요'), wh: I('창고코드'), store: (role === 'store') ? I('거래처명') : -1, cust: I('거래처명'), search: I('검색창내용'), supp: cols.lastIndexOf('거래처코드') };
     // 프카 판매현황은 한 파일에 고메(스웩베리)·마초(오션베리)가 섞여 올 수 있어 줄마다 업체를 판단
     const rowCo = r => {
       const t = [ix.cust, ix.search, ix.memo].map(i => i >= 0 ? str(r[i]) : '').join(' ');
@@ -5217,7 +5217,7 @@ span.ck{cursor:default}
       if (!m) continue;
       const code = str(r[ix.code]); if (!code) continue;
       const rc = role === 'fc' ? rowCo(r) : null;
-      rows.push({ search: ix.search >= 0 && role === 'store' ? str(r[ix.search]) : '', supp: role === 'buy' && ix.supp >= 0 ? str(r[ix.supp]) : '', co: rc, date: `${m[1]}/${m[2]}/${m[3]}`, slip: m[4], code, name: str(r[nameI]).replace(/\s*\[[^\]]*\]\s*$/, ''), qty: num(r[ix.qty]), price: num(r[ix.price]), sup: num(r[ix.sup]), vat: num(r[ix.vat]), memo: str(r[ix.memo]), store: ix.store >= 0 ? str(r[ix.store]) : '' });
+      rows.push({ search: ix.search >= 0 && role === 'store' ? str(r[ix.search]) : '', supp: role === 'buy' && ix.supp >= 0 ? str(r[ix.supp]) : '', co: rc, date: `${m[1]}/${m[2]}/${m[3]}`, slip: m[4], code, name: str(r[nameI]).replace(/\s*\[[^\]]*\]\s*$/, ''), qty: num(r[ix.qty]), price: num(r[ix.price]), sup: num(r[ix.sup]), vat: num(r[ix.vat]), memo: str(r[ix.memo]), wh: ix.wh >= 0 ? str(r[ix.wh]) : '', store: ix.store >= 0 ? str(r[ix.store]) : '' });
     }
     // 자료 기간: 이카운트 제목 줄의 조회기간(예: 2026/10/01 ~ 2026/10/15)을 우선, 없으면 자료의 첫·마지막 일자
     const tp = title.match(/(\d{4}\/\d{2}\/\d{2})\s*~\s*(\d{4}\/\d{2}\/\d{2})/);
@@ -5225,7 +5225,16 @@ span.ck{cursor:default}
     if (co === 'macho' && !(forced && forced.role)) {
       // 오션베리도 스웩베리처럼 마감: 구매현황·매장 판매현황은 업체(마초·태토·생마차·참치학교) 구분 없이 한 칸으로 받음
     }
-    if (co === 'macho') rows.forEach(r => { r.brand = brandOf(role, r); });
+    if (co === 'macho' && (role === 'buy' || role === 'buyM' || role === 'ledger')) {
+      const BR = /생마차|태토|토마토|참치|마초/, slipMemo = new Map();
+      for (const r of rows) { if (!BR.test(r.memo)) continue; const k = r.date + '-' + r.slip, c = slipMemo.get(k) || {}; const mm = r.memo.replace(/_태$/, ''); c[mm] = (c[mm] || 0) + 1; slipMemo.set(k, c); }
+      for (const r of rows) { if (BR.test(r.memo)) continue;
+        const c = slipMemo.get(r.date + '-' + r.slip);
+        if (c) { r.memoSrc = Object.entries(c).sort((a, b) => b[1] - a[1])[0][0]; r.brand = brandOf(role, { memo: r.memoSrc }); }
+        else if (/^0*3$/.test(r.wh)) { r.memoSrc = '마초전표'; r.brand = 'macho'; }
+        else r.brand = 'etc'; }
+      rows.forEach(r => { if (!r.brand) r.brand = brandOf(role, r); });
+    } else if (co === 'macho') rows.forEach(r => { r.brand = brandOf(role, r); });
     const span = rs => { const d = rs.map(r => r.date).sort(); const f = d[0], t = d[d.length - 1];
       return { from: f, to: t, period: tp ? { from: tp[1], to: tp[2] } : { from: f, to: t } }; };
     if (role === 'fc') {
@@ -5921,26 +5930,28 @@ function cover(p){ return ensureFiles(p).files.map(f=>({from:f.from,to:f.to})).s
 function intersect(A,B){ const out=[]; for(const a of A) for(const b of B){ const f=a.from>b.from?a.from:b.from, t=a.to<b.to?a.to:b.to; if(f<=t) out.push({from:f,to:t}); } return out.sort((x,y)=>x.from.localeCompare(y.from)); }
 const inR = (d,rs) => rs.some(r=>d>=r.from&&d<=r.to);
 /* 오션베리는 마초 / 태토·생마차·참치학교 자료를 따로 받으므로 같은 칸에서도 업체 묶음별로 교체 */
-const OGL={macho:'마초', other:'태토·생마차·참치'};
+const OGL={macho:'마초', other:'태토·생마차·참치', all:'전체'};
 function oceanGrp(q, name){
   const t=(name||'')+' '+(q.title||'');
   if(/태토|토마토|생마차|참치/.test(t)) return 'other';
   if(/마초/.test(t)) return 'macho';
-  const n=q.rows.filter(r=>r.brand&&r.brand!=='macho').length; return n*2>q.rows.length?'other':'macho';
+  const n=q.rows.filter(r=>r.brand&&r.brand!=='macho'&&r.brand!=='etc').length, mc=q.rows.filter(r=>r.brand==='macho').length, T=q.rows.length||1;
+  if(n/T>=0.1&&mc/T>=0.1) return 'all';  // 한 파일에 두 묶음이 다 들어 있음
+  return n*2>T?'other':'macho';
 }
 /* 같은 자리에 새 파일: 새 파일 기간의 기존 자료만 바꾸고 나머지 기간은 그대로 둠 (다른 달 자료는 정리) */
 function mergeSlot(old, q, name, co){
   const pf=q.period.from, pt=q.period.to, month=pf.slice(0,7);
   const grp = co==='macho' && q.role!=='fc' && q.role!=='ledger' ? oceanGrp(q, name) : null;
-  if(grp) q.rows.forEach(r=>{ r.grp=grp; });
+  if(grp) q.rows.forEach(r=>{ r.grp = grp==='all' ? (r.brand==='macho'?'macho':'other') : grp; });
   const nf={name, from:pf, to:pt, lines:q.rows.length, at:Date.now(), grp};
   if(!old) return {merged:Object.assign({}, q, {files:[nf], file:name}), replaced:0, kept:0};
   ensureFiles(old);
-  const same = r => !grp || !r.grp || r.grp===grp;
+  const same = r => !grp || grp==='all' || !r.grp || r.grp===grp;
   const keepRows=old.rows.filter(r=>r.date.slice(0,7)===month && (r.date<pf || r.date>pt || !same(r)));
   const files=[];
   for(const f of old.files){ if(f.from.slice(0,7)!==month && f.to.slice(0,7)!==month) continue;
-    if(f.to<pf || f.from>pt || (grp && f.grp && f.grp!==grp)){ files.push(f); continue; }
+    if(f.to<pf || f.from>pt || (grp && grp!=='all' && f.grp && f.grp!==grp)){ files.push(f); continue; }
     if(f.from<pf) files.push(Object.assign({},f,{to:dShift(pf,-1)}));
     if(f.to>pt) files.push(Object.assign({},f,{from:dShift(pt,1)})); }
   files.push(nf); files.sort((a,b)=>a.from.localeCompare(b.from));
@@ -6026,7 +6037,7 @@ if(!window.__m4mBound){ window.__m4mBound=true; document.getElementById('cmpOut'
     m4MergeSave(mon,[...G,{brand:fd.get('brand'),codes}]); });
   document.getElementById('cmpOut').addEventListener('click',e=>{ const b=e.target.closest('[data-m4mdel]'); if(!b) return; const box=b.closest('#m4mBox'); const mon=box&&box.dataset.mon; if(!mon) return;
     const G=((M4M[m4mKey(mon)]||{}).groups||[]).slice(); G.splice(+b.dataset.m4mdel,1); m4MergeSave(mon,G); }); }
-const M4T={macho:'macho',taeto:'taeto',saeng:'saengmacha',tuna:'tuna'}, M4L={macho:'마초',taeto:'태토',saeng:'생마차',tuna:'참치학교'};
+const M4T={macho:'macho',taeto:'taeto',saeng:'saengmacha',tuna:'tuna'}, M4L={macho:'마초',taeto:'태토',saeng:'생마차',tuna:'참치학교',etc:'업체 미확인'};
 function m4MapHtml(list){
   return `<div class="miss"><h4>매핑표에 없는 원장 코드 ${list.length}개 · 여기서 바로 등록하면 다시 비교합니다</h4><div class="small muted">자사 품목코드를 넣고 추가를 누르세요. 생마차·태토는 업로드에도 쓰이니 단가와 세율도 넣어 두면 좋습니다 (비워 두면 업로드할 때 다시 물어봅니다).</div>`+
     list.map(u=>{ const tb=M4T[u.brand]||u.brand, pr=tb==='taeto'||tb==='saengmacha';
@@ -6073,7 +6084,7 @@ function renderCmp(){
     const tm=p.at?String(p.at.getHours()).padStart(2,'0')+':'+String(p.at.getMinutes()).padStart(2,'0'):'';
     return `<div class="slot ${cmpFresh.has(k)?'fresh':''}"><div class="slot-h"><h3>${slotLabel[k]}</h3><span class="small muted">${cmpFresh.has(k)?'방금 반영':''} ${tm}</span><button class="x" data-rmslot="${k}" aria-label="빼기">×</button></div>
       <ul class="flist">${ensureFiles(p).files.map(f=>`<li><span class="num">${f.from===f.to?md(f.from):md(f.from)+'~'+md(f.to)}</span>${f.grp?`<span class="pill idle">${OGL[f.grp]}</span>`:''}<span class="fn">${esc(f.name)}</span></li>`).join('')}</ul>${
-        cmpCo==='macho'&&(k==='buy'||k==='store')?(()=>{ const g=new Set(p.files.map(f=>f.grp).filter(Boolean)); const miss=['macho','other'].filter(x=>!g.has(x)); return g.size&&miss.length?`<div class="small" style="color:var(--warn,#a8701a)">${miss.map(x=>OGL[x]).join(', ')} 자료가 아직 없습니다</div>`:''; })():''}<dl class="stats"><dt>들어 있는 기간</dt><dd>${rangeTxt(intersect(cover(p),cover(p)).length?mergeRanges(cover(p)):[])}</dd><dt>수량</dt><dd>${fmt(t.qty)}</dd><dt>공급가액</dt><dd>${fmt(t.sup)}</dd><dt>부가세</dt><dd>${fmt(t.vat)}</dd><dt>합계</dt><dd>${fmt(t.sup+t.vat)}</dd></dl><div class="actions">${up}</div></div>`;
+        cmpCo==='macho'&&(k==='buy'||k==='store')?(()=>{ const g=new Set(p.files.map(f=>f.grp).filter(Boolean)); const miss=g.has('all')?[]:['macho','other'].filter(x=>!g.has(x)); return g.size&&miss.length?`<div class="small" style="color:var(--warn,#a8701a)">${miss.map(x=>OGL[x]).join(', ')} 자료가 아직 없습니다</div>`:''; })():''}<dl class="stats"><dt>들어 있는 기간</dt><dd>${rangeTxt(intersect(cover(p),cover(p)).length?mergeRanges(cover(p)):[])}</dd><dt>수량</dt><dd>${fmt(t.qty)}</dd><dt>공급가액</dt><dd>${fmt(t.sup)}</dd><dt>부가세</dt><dd>${fmt(t.vat)}</dd><dt>합계</dt><dd>${fmt(t.sup+t.vat)}</dd></dl><div class="actions">${up}</div></div>`;
   };
   $('#slots').innerHTML=GROUPS.map(g=>`${g.t?`<div class="slot-group"><strong>${g.t}</strong><span class="small muted">${g.d}</span></div>`:''}${g.roles.map(slotHtml).join('')}`).join('');
   $('#slots').querySelectorAll('[data-rmslot]').forEach(b=>b.onclick=()=>{ const k=b.dataset.rmslot; unpersistSlot(cmpCo,k); delete cmpFiles[cmpCo][k]; cmpMsg=null; renderCmp(); });
