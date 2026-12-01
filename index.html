@@ -6802,6 +6802,9 @@ function dlRender(){
   const metroT=B.secTot[0].total+B.secTot[1].total;
   $('#dlCards').innerHTML=`<div class="dl-card"><span class="k">합계금액 (배송일 ${md2(ship)})</span><span class="v">${fmt(B.grand)}</span><span class="s">냉동 ${fmt(B.secTot.reduce((a,t)=>a+t.냉동,0))} · 냉장 ${fmt(B.secTot.reduce((a,t)=>a+t.냉장,0))} · 실온 ${fmt(B.secTot.reduce((a,t)=>a+t.실온,0))}</span></div>
     <div class="dl-card"><span class="k">1~16호차 · 별도차량</span><span class="v">${fmt(metroT)}</span><span class="s">1~4호 ${fmt(B.secTot[0].total)} · 원중운수 ${fmt(B.secTot[1].total)}</span></div>
+    ${(()=>{ const all=[...B.metroStores,...B.localStores], sm=b=>all.filter(x=>x.brand===b).reduce((a,x)=>a+x.total,0);
+      const gm=B.metroStores.filter(x=>x.brand==='고메').reduce((a,x)=>a+x.total,0), tt=sm('태토'), mc=sm('마초');
+      return `<div class="dl-card"><span class="k">고메 수도권 + 태토 + 마초</span><span class="v">${fmt(gm+tt+mc)}</span><span class="s">고메 수도권 ${fmt(gm)} · 태토 ${fmt(tt)} · 마초 ${fmt(mc)}</span></div>`; })()}
     <div class="dl-card"><span class="k">지방간선 (영남·호남·제주)</span><span class="v">${fmt(B.secTot[2].total)}</span><span class="s">영호남 고메 ${fmt(B.localGourmet.reduce((a,g)=>a+g.total,0))}</span></div>
     <button type="button" class="dl-card" id="dlCnt" aria-expanded="${dl.showList}"><span class="k">1~16호 배송 매장 수 (인천T1·T2·김포공항 제외)</span><span class="v">${B.metroStores.length}곳</span><span class="s">${Object.entries(B.metroStores.reduce((m,x)=>(m[x.brand]=(m[x.brand]||0)+1,m),{})).map(([b,n])=>esc(b)+' '+n).join(' · ')||'-'} · 눌러서 매장 보기</span></button>`;
   $('#dlCnt').onclick=()=>{ dl.showList=!dl.showList; dlRender(); };
