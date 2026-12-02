@@ -5886,7 +5886,7 @@ function pcBuild(src){
     let kind;
     if(x.nw===null) kind=String(x.nwRaw??'').trim()?'text':null;
     else if(cur===x.nw) kind='same';
-    else if(x.old!==null&&x.nw!==x.old) kind='change';
+    else if(x.old===null||x.nw!==x.old) kind='change'; /* 기존단가 열이 없는 파일은 매핑 단가와 다르면 바로 변경으로 */
     else kind='diff';
     if(!kind) continue;
     rows.push({t,k,m,x,cur,kind});
