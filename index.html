@@ -5897,7 +5897,8 @@ async function pcLoad(f){
     const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
     const ok=wb.SheetNames.map(sn=>({sn,map:pcParse(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null}))})).filter(x=>x.map&&x.map.size);
     if(!ok.length){ toast('품목코드와 변경단가 머리글이 있는 시트를 찾지 못했습니다 (머리글에 \'변경\'·\'단가\'가 들어간 열)'); return; }
-    PC.file=f.name; PC.sheets=ok; PC.sheet=(ok.find(x=>/오션/.test(x.sn))||ok[0]).sn; pcPick();
+    const oc=ok.filter(x=>/오션/.test(x.sn)); /* 오션베리 시트가 있으면 그 시트만 씀 */
+    PC.file=f.name; PC.sheets=oc.length?oc:ok; PC.sheet=PC.sheets[0].sn; pcPick();
   }catch(e){ toast('파일을 읽지 못했습니다'); }
 }
 function pcPick(){ const s=PC.sheets.find(x=>x.sn===PC.sheet); PC.rows=pcBuild(s.map); PC.sel=new Set(PC.rows.filter(r=>r.kind==='change').map(r=>r.k)); pcRender(); }
