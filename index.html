@@ -10623,4 +10623,10 @@ function setPreview(x){
 }
 })();
 </script>
+<script>/* 새 버전 자동 반영: 브라우저에 남은 옛 화면이면 한 번 새로 받아 다시 열기 */
+(function(){if(!/^https?:/.test(location.protocol))return;const p=location.pathname;async function chk(){try{const k='fcVerReload';
+  const a=await (await fetch(p,{cache:'no-store'})).text();const b=await (await fetch(p,{cache:'force-cache'})).text();
+  if(a===b){sessionStorage.removeItem(k);return;}
+  if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');await fetch(p,{cache:'reload'});location.reload();}catch(e){}}
+  setTimeout(chk,1500);setInterval(()=>{if(document.visibilityState==='visible')chk();},10*60*1000);})();</script>
 </body></html>
