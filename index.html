@@ -6346,16 +6346,16 @@ async function mcLoad(){
   mcStanding(); mcRender();
 }
 const N = v => { const n=Number(String(v??'').replace(/[,\s]/g,'')); return isFinite(n)?Math.round(n):0; };
-/* 고메 2026년 12월분부터: 광명·신대방·의정부민락점 풀드포크는 월말에 단가 9,400 → 8,500 수정, 물류장려금 5%에서 제외 */
-const PP_FROM='2026-12', PP_STORE=/광명|신대방|민락/, PP_ITEM=/풀드\s*포크/, PP_OLD=9400, PP_NEW=8500;
-const PP_NOTE=`[2026년 12월 마감부터]
+/* 고메 2026년 12월 4일 판매분부터: 광명·신대방·의정부민락점 풀드포크는 월말에 단가 9,400 → 8,500 수정, 물류장려금 5%에서 제외 */
+const PP_FROM='2026-12', PP_DAY='2026/12/04', PP_STORE=/광명|신대방|민락/, PP_ITEM=/풀드\s*포크/, PP_OLD=9400, PP_NEW=8500;
+const PP_NOTE=`[2026년 12월 4일 판매분부터]
 · 풀드포크 단가 9,400원 → 광명점 · 신대방점 · 의정부민락점은 월말에 출고량 합계만큼 -9,400 / +8,500원으로 단가 수정
 · 물류장려금 5% 계산할 때 위 3개 매장의 풀드포크 매출금액은 제외`;
 const ppOn=()=>cmpCo==='gourmet'&&$('#mcMonth').value>=PP_FROM;
 /* 비교 자료에서 해당 월 3개 매장 풀드포크 출고 (공급가·부가세·수량) */
 function autoPP(){ const F=cmpFiles[cmpCo], m=$('#mcMonth').value.replace('-','/'), out={};
   for(const [side,f] of [['p',F.buy],['f',F.fc]]){ if(!f) continue;
-    const rs=f.rows.filter(r=>r.date.startsWith(m)&&PP_ITEM.test(r.name||'')&&PP_STORE.test([r.cust,r.store,r.memo,r.search].join(' ')));
+    const rs=f.rows.filter(r=>r.date.startsWith(m)&&r.date>=PP_DAY&&PP_ITEM.test(r.name||'')&&PP_STORE.test([r.cust,r.store,r.memo,r.search].join(' ')));
     out[side]={sup:Math.round(rs.reduce((a,r)=>a+r.sup,0)),vat:Math.round(rs.reduce((a,r)=>a+r.vat,0)),qty:rs.reduce((a,r)=>a+(+r.qty||0),0),auto:true}; }
   return out; }
 function applyPP(force){ if(!ppOn()) return; mc.data.pp=mc.data.pp||{p:{sup:0,vat:0,qty:0},f:{sup:0,vat:0,qty:0}};
@@ -6408,7 +6408,7 @@ function mcRender(){
   if(cmpCo!=='smartfood') body+=`<tr class="fee"><td class="lab">물류장려금<span class="src">매장출고 합계 × 5% (${P} → 프카 계산서)</span>${memoBtn('fee',Ff.tot!==Fp.tot)}</td><td class="sub">합계÷1.1 = 공급가</td><td class="r num">${fmt(Fp.sup)}</td><td class="r num">${fmt(Fp.vat)}</td><td class="r num">${fmt(Fp.tot)}</td><td class="r num">${fmt(Ff.sup)}</td><td class="r num">${fmt(Ff.vat)}</td><td class="r num">${fmt(Ff.tot)}</td>${dcell(Ff.sup-Fp.sup)}${dcell(Ff.tot-Fp.tot)}</tr>`+memoRow('fee',Ff.tot!==Fp.tot);
   if(ppOn()&&mc.data.pp){ const pp=mc.data.pp; const inp=(side,f)=>`<td class="r"><input class="amt${pp[side].auto?' auto':''}" inputmode="numeric" data-pp="${side}" data-f="${f}" value="${fmt(N(pp[side][f]))}" aria-label="풀드포크 ${f==='sup'?'공급가액':'부가세'}"></td>`;
     const adj=q=>q?`월말 단가 수정 ${fmt(q)}개: −${fmt(PP_OLD*q)} / +${fmt(PP_NEW*q)} (차액 −${fmt((PP_OLD-PP_NEW)*q)})`:'자료에서 찾지 못함 · 직접 입력';
-    body+=`<tr class="ppx"><td class="lab">5% 제외 · 풀드포크<span class="src">광명 · 신대방 · 의정부민락점 출고분</span></td><td class="sub">물류장려금 계산에서 뺌</td>${inp('p','sup')}${inp('p','vat')}<td class="r num">${fmt(C2.pp.p)}<span class="adj">${adj(pp.p.qty)}</span></td>${inp('f','sup')}${inp('f','vat')}<td class="r num">${fmt(C2.pp.f)}<span class="adj">${adj(pp.f.qty)}</span></td>${dcell(N(pp.f.sup)-N(pp.p.sup))}${dcell(C2.pp.f-C2.pp.p)}</tr>`; }
+    body+=`<tr class="ppx"><td class="lab">5% 제외 · 풀드포크<span class="src">광명 · 신대방 · 의정부민락점 · 12/4 판매분부터</span></td><td class="sub">물류장려금 계산에서 뺌</td>${inp('p','sup')}${inp('p','vat')}<td class="r num">${fmt(C2.pp.p)}<span class="adj">${adj(pp.p.qty)}</span></td>${inp('f','sup')}${inp('f','vat')}<td class="r num">${fmt(C2.pp.f)}<span class="adj">${adj(pp.f.qty)}</span></td>${dcell(N(pp.f.sup)-N(pp.p.sup))}${dcell(C2.pp.f-C2.pp.p)}</tr>`; }
   $('#mcBody').innerHTML=`<div class="tbl-wrap mc"><table><thead>
     <tr><th rowspan="2">구분</th><th rowspan="2">부가세유형</th><th class="grp" colspan="3">${P} 자료</th><th class="grp" colspan="3">프카 자료</th><th class="grp" colspan="2">차이 (프카 − ${P})</th></tr>
     <tr><th class="r">공급가액</th><th class="r">부가세</th><th class="r">합계</th><th class="r">공급가액</th><th class="r">부가세</th><th class="r">합계</th><th class="r">공급가액</th><th class="r">합계</th></tr>
