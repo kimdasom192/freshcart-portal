@@ -4441,7 +4441,7 @@ button.dl-card[aria-expanded="true"]{border-color:var(--accent);box-shadow:0 0 0
     </div>
     <div class="panel" style="margin-top:16px" id="pcBox">
       <div class="results-head"><h2>단가 변경 파일 반영 <span class="small muted">생마차 · 태토</span></h2></div>
-      <p class="small muted" style="margin:0">오션베리 단가변동 엑셀(품목코드 · 기존단가 · 변경단가)을 올리면 생마차·태토 매핑표에서 같은 자사 품목코드를 찾아 바뀔 단가를 보여 줍니다. 확인하고 반영을 누르면 매핑 단가가 바뀝니다.</p>
+      <p class="small muted" style="margin:0">오션베리 단가변동 엑셀(품목코드 · 기존단가 · 변경단가)을 올리면 생마차·태토 매핑표에서 같은 원본(오션베리) 품목코드를 찾아 바뀔 단가를 보여 줍니다. 확인하고 반영을 누르면 매핑 단가가 바뀝니다.</p>
       <label class="drop drop-row" id="pcDrop" for="pcIn">
         <strong>단가 변경 엑셀을 끌어다 놓거나 눌러서 선택</strong>
         <span class="small muted">시트가 여러 개면 '오션베리' 시트를 먼저 고릅니다</span>
@@ -5880,7 +5880,8 @@ function pcParse(aoa){
 function pcBuild(src){
   const rows=[],seen=new Set();
   for(const t of ['saengmacha','taeto']) for(const m of (maps.merged[t]||[])){
-    const k=t+'|'+m.src; if(seen.has(k)) continue; const x=src.get(String(m.dst||m.src)); if(!x) continue; seen.add(k);
+    const k=t+'|'+m.src; if(seen.has(k)) continue; /* 오션베리 단가표 코드 = 매핑의 원본(오션베리) 코드. 없을 때만 자사 코드로 찾음 */
+    const x=src.get(String(m.src).trim())||src.get(String(m.dst||'').trim()); if(!x) continue; seen.add(k);
     const cur=pcNum(m.price);
     let kind;
     if(x.nw===null) kind=String(x.nwRaw??'').trim()?'text':null;
