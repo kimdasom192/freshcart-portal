@@ -6338,10 +6338,10 @@ function emptyMc(){ const d={}; for(const r of MC_ROWS(cmpCo)) for(const t of TY
 /* 비교 자료(구매현황·프카 판매현황)에서 해당 월 매장출고를 과세/면세로 나눠 합산 */
 function autoStore(){
   const F=cmpFiles[cmpCo], m=$('#mcMonth').value.replace('-','/'); const out={tax:{p:null,f:null},free:{p:null,f:null}}; const src={};
-  // 오션베리: 원장이 있으면 원장, 없으면 구매현황(일배 + 월마감 중 프카에서 산 것) / 프카 판매현황은 전체
+  // 오션베리: 원장이 있으면 원장, 없으면 구매현황 / 프카 판매현황은 전체
   const pick = side => { if(side==='f') return F.fc?[F.fc.rows, F.fc.file]:null;
     if(cmpCo==='macho' && F.ledger) return [F.ledger.rows, F.ledger.file];
-    if(cmpCo==='macho' && F.buyM) return [[...(F.buy?F.buy.rows:[]), ...F.buyM.rows.filter(r=>!r.supp||r.supp==='2538103143')], [F.buy&&F.buy.file, F.buyM.file].filter(Boolean).join(', ')];
+    /* 오션베리는 이제 구매현황 하나에 전부 들어옴 — 예전 '월마감 구매' 자료(buyM)는 더 이상 더하지 않음 */
     return F.buy?[F.buy.rows, F.buy.file]:null; };
   for(const side of ['p','f']){ const got=pick(side); if(!got) continue;
     const rows=got[0].filter(r=>r.date.startsWith(m)); if(!rows.length) continue; src[side]=got[1];
