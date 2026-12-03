@@ -4160,7 +4160,13 @@ table.subt td,table.subt th{padding:5px 9px}
 .dl-card .s{font-size:12px;color:var(--muted)}
 button.dl-card{cursor:pointer}button.dl-card:hover{border-color:var(--accent)}
 button.dl-card[aria-expanded="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
-.dl-side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px}
+.dl-side{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:12px}
+.loc-modal{width:min(440px,100%)}
+.loc-modal .loc-body{overflow:auto;padding:14px 16px 16px;background:var(--surface)}
+.loc-modal .loc-title{font-size:13px;color:var(--muted);margin:0 0 8px}
+.loc-modal table{width:100%}
+.loc-modal td,.loc-modal th{padding:6px 10px}
+button.dl-card{cursor:pointer}button.dl-card:hover{border-color:var(--forest)}
 .dl-sheet{max-height:none}
 .dl-sheet table{min-width:640px}
 .dl-sheet td.dsec{font-weight:600;vertical-align:middle;text-align:center;background:var(--surface)}
@@ -4215,7 +4221,7 @@ button.dl-card[aria-expanded="true"]{border-color:var(--accent);box-shadow:0 0 0
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-run" aria-selected="true">업로드 만들기</button>
     <button class="tab" role="tab" id="tab-cmp" aria-selected="false">마감</button>
-    <button class="tab" role="tab" id="tab-ss" aria-selected="false">숙성도 발주</button>
+    <button class="tab" role="tab" id="tab-ss" aria-selected="false" hidden>숙성도 발주</button>
     <button class="tab" role="tab" id="tab-map" aria-selected="false">매핑표 관리</button>
     <button class="tab" role="tab" id="tab-daily" aria-selected="false">일일배송</button>
     <button class="tab" role="tab" id="tab-acc" aria-selected="false" hidden>접근 코드</button>
@@ -6669,7 +6675,7 @@ function ssRedrawSettings(){ const box=$('#ssSettings'); const d=box.dataset.dir
 
 
 /* ===== 접근 코드 ===== */
-const MENUS=[['run','업로드 만들기'],['cmp','마감'],['ss','숙성도 발주'],['daily','일일배송'],['map','매핑표 관리']];
+const MENUS=[['run','업로드 만들기'],['cmp','마감'],['daily','일일배송'],['map','매핑표 관리']]; /* 숙성도 발주는 뺌 */
 const ACC={ allowed:null, owner:false, name:'', hash:'', list:[], uid:null };
 let userCap=null;
 /* 코드 → 저장용 값 (원래 코드는 공유 저장소에 남기지 않음) */
@@ -6852,7 +6858,7 @@ function dlRender(){
     ${(()=>{ const all=[...B.metroStores,...B.localStores], sm=b=>all.filter(x=>x.brand===b).reduce((a,x)=>a+x.total,0);
       const gm=B.metroStores.filter(x=>x.brand==='고메').reduce((a,x)=>a+x.total,0), tt=sm('태토'), mc=sm('마초');
       return `<div class="dl-card"><span class="k">고메 수도권 + 태토 + 마초</span><span class="v">${fmt(gm+tt+mc)}</span><span class="s">고메 수도권 ${fmt(gm)} · 태토 ${fmt(tt)} · 마초 ${fmt(mc)}</span></div>`; })()}
-    <div class="dl-card"><span class="k">지방간선 (영남·호남·제주)</span><span class="v">${fmt(B.secTot[2].total)}</span><span class="s">영호남 고메 ${fmt(B.localGourmet.reduce((a,g)=>a+g.total,0))}</span></div>
+    <button type="button" class="dl-card" id="dlLocBtn"><span class="k">지방간선 (영남·호남·제주)</span><span class="v">${fmt(B.secTot[2].total)}</span><span class="s">영호남 고메 ${fmt(B.localGourmet.reduce((a,g)=>a+g.total,0))} · 눌러서 매장별 금액 보기</span></button>
     <button type="button" class="dl-card" id="dlCnt" aria-expanded="${dl.showList}"><span class="k">1~16호 배송 매장 수 (인천T1·T2·김포공항 제외)</span><span class="v">${B.metroStores.length}곳</span><span class="s">${Object.entries(B.metroStores.reduce((m,x)=>(m[x.brand]=(m[x.brand]||0)+1,m),{})).map(([b,n])=>esc(b)+' '+n).join(' · ')||'-'} · 눌러서 매장 보기</span></button>`;
   $('#dlCnt').onclick=()=>{ dl.showList=!dl.showList; dlRender(); };
   const sl=$('#dlStoreList'); sl.hidden=!dl.showList;
@@ -6860,7 +6866,10 @@ function dlRender(){
     sl.innerHTML=`<div class="results-head"><h2>${title} ${L.length}곳</h2><button class="btn sm" id="dlCntClose">닫기</button></div><div class="tbl-wrap"><table><thead><tr><th>호차</th><th class="r">매장 수</th><th>매장</th></tr></thead><tbody>${Object.keys(g).sort((a,b)=>Daily.carRank(a)-Daily.carRank(b)).map(c=>`<tr><td>${esc(c)}</td><td class="r num">${g[c].length}</td><td class="wrap">${g[c].map(x=>`${esc(x.name)} <span class="muted num">${fmt(x.total)}</span>`).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`;
     $('#dlCntClose').onclick=()=>{ dl.showList=false; dlRender(); }; }
   // 영호남 고메
-  $('#dlLocal').innerHTML=`<table><thead><tr><th>지역</th><th>매장</th><th class="r">공급가액</th></tr></thead><tbody>${B.localGourmet.map(g=>`<tr class="${g.total?'':'zero'}"><td>${esc(g.car.replace('지방_',''))}</td><td>${esc(g.name)}</td><td class="r num">${g.total?fmt(g.total):'-'}</td></tr>`).join('')}<tr class="sub"><td>합계</td><td>매장 ${B.localGourmet.filter(g=>g.total>0).length}곳</td><td class="r num">${fmt(B.localGourmet.reduce((a,g)=>a+g.total,0))}</td></tr></tbody></table>`;
+  const locHtml=`<table><thead><tr><th>지역</th><th>매장</th><th class="r">공급가액</th></tr></thead><tbody>${B.localGourmet.map(g=>`<tr class="${g.total?'':'zero'}"><td>${esc(g.car.replace('지방_',''))}</td><td>${esc(g.name)}</td><td class="r num">${g.total?fmt(g.total):'-'}</td></tr>`).join('')}<tr class="sub"><td>합계</td><td>매장 ${B.localGourmet.filter(g=>g.total>0).length}곳</td><td class="r num">${fmt(B.localGourmet.reduce((a,g)=>a+g.total,0))}</td></tr></tbody></table>`;
+  $('#dlLocal').innerHTML=locHtml;
+  $('#dlLocBtn').onclick=()=>{ $('#ovRoot').innerHTML=`<div class="ov" id="ov"><div class="modal loc-modal" role="dialog" aria-label="영호남 고메 매장별 공급가액"><div class="modal-h"><h2>영호남 고메 매장별 공급가액</h2><button class="btn sm" id="ovClose">닫기</button></div><div class="loc-body"><p class="loc-title">배송일 ${md2(ship)} · 지방간선 ${fmt(B.secTot[2].total)}</p><div class="tbl-wrap">${locHtml}</div></div></div></div>`;
+    const close=()=>{ $('#ovRoot').innerHTML=''; }; $('#ovClose').onclick=close; $('#ov').onclick=e=>{ if(e.target.id==='ov') close(); }; };
   /* 숙성도는 일일배송현황에서 뺌 */
   // 시트 모양 표
   const only=$('#dlOnly').checked; let body='';
@@ -7029,7 +7038,6 @@ window.CLOSE_HUB={
     const cmp=tryEach(sn=>{ const r=M.detect(raw(sn),name,undefined,sn); if(!r||r.error) return null; const parts=r.split?Object.values(r.split):[r];
       return '마감 비교 · '+parts.map(q=>{ const co=q.co||r.co; return ((co&&M.CO_LABEL[co])?M.CO_LABEL[co]+' ':'')+(co==='smartfood'&&q.role==='buy'?'스마트푸드 입고내역':(M.ROLES[q.role]||{}).label||q.role); }).join(', '); });
     if(cmp) out.push({tab:'cmp',label:cmp});
-    if(tryEach(sn=>ssParseSheet(txt(sn)))) out.push({tab:'ss',label:'숙성도 발주'});
     if(tryEach(sn=>{ const p=Daily.parseSheet(txt(sn)); return p&&p.rows&&p.rows.length?p:null; })) out.push({tab:'daily',label:'일일배송'});
     return out.filter(x=>!ACC.allowed||ACC.allowed.has(x.tab));
   },
@@ -10242,7 +10250,6 @@ const PERMS=[
   {k:"item",g:"영업",l:"품목관리"},
   {k:"close.run",g:"SCM",l:"업로드 만들기"},
   {k:"close.cmp",g:"SCM",l:"마감 비교"},
-  {k:"close.ss",g:"SCM",l:"숙성도 발주"},
   {k:"close.daily",g:"SCM",l:"일일배송"},
   {k:"close.map",g:"SCM",l:"매핑표 관리"},
   {k:"order",g:"SCM",l:"발주완료 (픽업 목록·기록)"},
@@ -10256,7 +10263,7 @@ const ALL=PERMS.map(p=>p.k);
 const GROUPS=["영업","SCM","업무보조","기타"];
 const PRESETS=[
   {l:"전체 메뉴",keys:ALL},
-  {l:"마감 담당",keys:["close.run","close.cmp","close.ss","close.daily","close.map","order","log","check"]},
+  {l:"마감 담당",keys:["close.run","close.cmp","close.daily","close.map","order","log","check"]},
   {l:"보고 열람",keys:["slow","rep","log","check"]},
   {l:"업무일지·업무리스트",keys:["log","check"]},
   {l:"업무리스트만",keys:["check"]}];
@@ -10268,7 +10275,7 @@ const VIEWS=[
   {v:"up",l:"자료 올리기",hash:"upload-all",g:"영업",need:k=>k.has("uni"),d:"이카운트 판매·구매현황, 재고변동표, 고메 매장별 판매를 한 번에 반영"},
   {v:"rep",l:"매출 보고서",hash:"sales-report",g:"영업",need:k=>k.has("rep"),d:"업체별 마감금액(공급가·부가세·합계)과 계산서 발행, 품목 마진율"},
   {v:"items",l:"품목관리",hash:"items",g:"영업",need:k=>k.has("item"),d:"이카운트 품목등록과 같은 품목 목록, 보관온도·로케이션·면과세·기초단가, 품목코드 변경"},
-  {v:"close",l:"SCM",hash:"close",g:"SCM",need:k=>closeTabsOf(k).length>0,d:"원본을 올리면 업체별 이카운트 업로드 파일, 마감 비교, 숙성도·일일배송"},
+  {v:"close",l:"SCM",hash:"close",g:"SCM",need:k=>closeTabsOf(k).length>0,d:"원본을 올리면 업체별 이카운트 업로드 파일, 마감 비교, 일일배송"},
   {v:"order",l:"발주완료",hash:"orders",g:"SCM",need:k=>k.has("order"),d:"수급운영TOOL을 올리면 발주완료 품목 정리, 픽업 목록 이미지 복사, 추가 기재, 날짜별 재고·가용일수 기록"},
   {v:"log",l:"업무일지",hash:"worklog",g:"업무보조",need:k=>k.has("log"),d:"주간 업무일지 작성·보고, 팀 공유"},
   {v:"check",l:"업무리스트",hash:"checklist",g:"업무보조",need:k=>k.has("check"),d:"사람마다 따로 만들어 쓰는 체크리스트·할 일 (나만 보기)"},
@@ -10372,7 +10379,6 @@ function todayItems(){
   if(k.has("close.cmp")){const days=[10,15,20,last];const nx=days.find(x=>x>=day);
     if(nx===day)items.push({now:1,when:"오늘",t:"마감 비교일",d:"고메·마초·스마트푸드 구매↔판매 수량, 품목별 단가·합계 확인",h:"close"});
     else{const dt=new Date(y,m,nx);items.push({when:`D-${dday(t,dt)}`,t:`다음 마감 비교 ${md(dt)}`,d:"10일·15일·20일·말일 기준",h:"close"});}}
-  if(k.has("close.ss")&&(wd===5||wd===6))items.push({now:1,when:"오늘",t:"숙성도 발주서 만들기",d:"월요일 배송분 발주서와 이카운트 업로드 자료",h:"close"});
   if(k.has("close.daily")&&wd>=1&&wd<=6)items.push({when:"오후",t:"일일배송현황 정리",d:"영호남 파일 3~4시, 1~15호 파일 4~5시쯤 올라옵니다",h:"close"});
   if(k.has("slow")){
     if(day<=20){const end=new Date(y,m,20);const st=new Date(y,m-1,21);items.push({when:day===20?"오늘":`D-${dday(t,end)}`,now:day===20?1:0,t:`부진재고 기간 ${st.getMonth()+1}/21 ~ ${m+1}/20`,d:"20일 마감 자료로 이달 말에 정리합니다",h:"slow"});}
