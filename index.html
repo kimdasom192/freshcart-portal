@@ -4158,6 +4158,10 @@ table.subt td,table.subt th{padding:5px 9px}
 .map-cof button[aria-pressed="true"]{background:var(--forest);border-color:var(--forest);color:var(--on-forest)}
 .oco{display:inline-block;min-width:52px;text-align:center;font-size:12px;font-weight:600;border-radius:6px;padding:2px 8px}
 .oco.saengmacha{background:#fde9e4;color:#a8432b}.oco.taeto{background:#fff2d6;color:#8a6200}.oco.macho{background:#e3eefb;color:#2a5d93}.oco.tuna{background:#e2f3ec;color:#1f6b53}
+.loc-prog{font-size:12px;color:var(--muted);margin:0 0 6px}.loc-prog b{color:var(--forest)}
+.loc-tbl th.ck,.loc-tbl td.ck{width:30px;padding-right:0}
+.loc-tbl input[type=checkbox]{width:16px;height:16px;accent-color:var(--forest);cursor:pointer;vertical-align:middle}
+.loc-tbl tr.done td{background:var(--forest-soft)}.loc-tbl tr.done td.nm{text-decoration:line-through;color:var(--muted)}
 .dl-mid{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
 .dl-cards{display:grid;grid-template-columns:repeat(2,minmax(0,240px));gap:8px;flex:0 1 488px}
 .dl-loc{flex:0 1 400px;min-width:min(100%,340px)}
@@ -5799,6 +5803,7 @@ function preview(co){
 /* 매핑표 관리 */
 const mt=$('#mapTable');
 /* 오션베리: 생마차·태토·마초·참치학교를 한 묶음으로 보기 (저장은 업체별 그대로) */
+const LOCCHK={};
 const OCEAN=['saengmacha','taeto','macho','tuna'], OCN={saengmacha:'생마차',taeto:'태토',macho:'마초',tuna:'참치학교'};
 let mapCo='all';
 function mapOptions(){ const n=k=>maps.merged[k]?maps.merged[k].length:0, o=k=>`<option value="${k}">${k==='tuna'?'참치학교':TABLES[k].label} ${n(k)}</option>`, cur=mt.value;
@@ -6905,10 +6910,15 @@ function dlRender(){
     sl.innerHTML=`<div class="results-head"><h2>${title} ${L.length}곳</h2><button class="btn sm" id="dlCntClose">닫기</button></div><div class="tbl-wrap"><table><thead><tr><th>호차</th><th class="r">매장 수</th><th>매장</th></tr></thead><tbody>${Object.keys(g).sort((a,b)=>Daily.carRank(a)-Daily.carRank(b)).map(c=>`<tr><td>${esc(c)}</td><td class="r num">${g[c].length}</td><td class="wrap">${g[c].map(x=>`${esc(x.name)} <span class="muted num">${fmt(x.total)}</span>`).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`;
     $('#dlCntClose').onclick=()=>{ dl.showList=false; dlRender(); }; }
   // 영호남 고메
-  const locHtml=`<table><thead><tr><th>지역</th><th>매장</th><th class="r">공급가액</th></tr></thead><tbody>${B.localGourmet.map(g=>`<tr class="${g.total?'':'zero'}"><td>${esc(g.car.replace('지방_',''))}</td><td>${esc(g.name)}</td><td class="r num">${g.total?fmt(g.total):'-'}</td></tr>`).join('')}<tr class="sub"><td>합계</td><td>매장 ${B.localGourmet.filter(g=>g.total>0).length}곳</td><td class="r num">${fmt(B.localGourmet.reduce((a,g)=>a+g.total,0))}</td></tr></tbody></table>`;
-  $('#dlLocal').innerHTML=locHtml; $('#dlLocDay').textContent=md2(ship);
-  $('#dlLocBtn').onclick=()=>{ $('#ovRoot').innerHTML=`<div class="ov" id="ov"><div class="modal loc-modal" role="dialog" aria-label="영호남 고메 매장별 공급가액"><div class="modal-h"><h2>영호남 고메 매장별 공급가액</h2><button class="btn sm" id="ovClose">닫기</button></div><div class="loc-body"><p class="loc-title">배송일 ${md2(ship)} · 지방간선 ${fmt(B.secTot[2].total)}</p><div class="tbl-wrap">${locHtml}</div></div></div></div>`;
-    const close=()=>{ $('#ovRoot').innerHTML=''; }; $('#ovClose').onclick=close; $('#ov').onclick=e=>{ if(e.target.id==='ov') close(); }; };
+  /* 영호남 매장별 공급가액 + 명세서 받음 체크 (배송일별 저장) */
+  const lkey='monthClose/locchk-'+String(ship).replace(/\D/g,'');
+  const locHtml=()=>{ const ck=(LOCCHK[lkey]||{}), has=B.localGourmet.filter(g=>g.total>0), done=has.filter(g=>ck[g.name]).length;
+    return `<p class="loc-prog">명세서 받음 <b>${done}</b> / ${has.length}곳</p><table class="loc-tbl"><thead><tr><th class="ck" aria-label="명세서 받음">✓</th><th>지역</th><th>매장</th><th class="r">공급가액</th></tr></thead><tbody>${B.localGourmet.map(g=>`<tr class="${g.total?'':'zero'}${g.total&&ck[g.name]?' done':''}"><td class="ck">${g.total?`<input type="checkbox" data-lck="${esc(g.name)}" ${ck[g.name]?'checked':''} aria-label="${esc(g.name)} 명세서 받음">`:''}</td><td>${esc(g.car.replace('지방_',''))}</td><td class="nm">${esc(g.name)}</td><td class="r num">${g.total?fmt(g.total):'-'}</td></tr>`).join('')}<tr class="sub"><td></td><td>합계</td><td>매장 ${has.length}곳</td><td class="r num">${fmt(B.localGourmet.reduce((a,g)=>a+g.total,0))}</td></tr></tbody></table>`; };
+  const locPaint=()=>{ for(const el of [$('#dlLocal'),$('#locModalTbl')]) if(el){ el.innerHTML=locHtml(); el.querySelectorAll('[data-lck]').forEach(c=>c.onchange=async()=>{ const ck={...(LOCCHK[lkey]||{})}; if(c.checked) ck[c.dataset.lck]=true; else delete ck[c.dataset.lck]; LOCCHK[lkey]=ck; locPaint(); if(db){ try{ await db.doc(lkey).set({stores:ck,savedAt:Date.now()}); }catch(e){ toast('체크를 저장하지 못했습니다'); } } }); } };
+  locPaint(); $('#dlLocDay').textContent=md2(ship);
+  if(db && !(lkey in LOCCHK)){ LOCCHK[lkey]={}; db.doc(lkey).get().then(d=>{ if(d.exists&&d.data().stores){ LOCCHK[lkey]=d.data().stores; locPaint(); } }).catch(()=>{}); }
+  $('#dlLocBtn').onclick=()=>{ $('#ovRoot').innerHTML=`<div class="ov" id="ov"><div class="modal loc-modal" role="dialog" aria-label="영호남 고메 매장별 공급가액"><div class="modal-h"><h2>영호남 고메 매장별 공급가액</h2><button class="btn sm" id="ovClose">닫기</button></div><div class="loc-body"><p class="loc-title">배송일 ${md2(ship)} · 지방간선 ${fmt(B.secTot[2].total)}</p><div class="tbl-wrap" id="locModalTbl"></div></div></div></div>`;
+    locPaint(); const close=()=>{ $('#ovRoot').innerHTML=''; }; $('#ovClose').onclick=close; $('#ov').onclick=e=>{ if(e.target.id==='ov') close(); }; };
   /* 숙성도는 일일배송현황에서 뺌 */
   // 시트 모양 표
   const only=$('#dlOnly').checked; let body='';
