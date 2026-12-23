@@ -8895,32 +8895,29 @@ function fromJson(J){const L=Array.isArray(J)?J:J.quotes||(J.quote?[J.quote]:J.i
       price:it.price!=null&&it.price!==""?String(it.price):"",vat:it.vat==="포함"?"포함":"별도",tax:it.tax==="면세"?"면세":"과세",note:it.note||""}))}));}
 /* ---------- 이미지 견적: 브라우저에서 글자 읽기(OCR) → 확인 화면 ---------- */
 function ocrItems(lines,hdr){
-  const HG=s=>(String(s).match(/[가-힣]/g)||[]).length;
-  const money=s=>{const m=String(s).replace(/(\d{1,3})\.(\d{3})(?!\d)/g,"$1,$2").match(/\d{1,3}(?:,\d{3})+|\d{4,7}/g);return m?m.map(x=>+x.replace(/,/g,"")):[];};
-  const out=[];
-  for(const L of lines){const t=String(L.text||"").replace(/\n/g," ");
+  const isMoney=s=>/^\[?\d{1,3}(?:[,.]\d{3})+\]?$/.test(s);
+  const toN=s=>+String(s).replace(/[\[\]]/g,"").replace(/[,.]/g,"");
+  const UNIT=/\d+(?:\.\d+)?\s*(?:kg|g|ml|l|매|ea|개|입|팩|봉)/i;
+  const rows=[];
+  for(const L of lines){const t=String(L.text||"").replace(/\n/g," ").replace(/[|｜]/g," ").replace(/\s+/g," ").trim();
     if(/01\d-\d{3,4}-\d{4}|20\d{2}-\d{2}-\d{2}|e-?mail|fax|☎/i.test(t))continue;
-    if(!/\d{1,3}[,.]\d{3}|\d{4,}/.test(t))continue;
-    const segs=t.replace(/^\s*\d{1,3}\s*[|｜]/,"").split(/\s{3,}|[|｜]/).map(s=>s.trim()).filter(Boolean);
-    let ni=-1,best=0;segs.forEach((s,i)=>{const h=HG(s.replace(/면세|과세/g,""));if(h>best&&h>=3){best=h;ni=i;}});
-    if(ni<0)continue;
-    // 이름 앞쪽에 같은 짧은 카테고리 세그먼트가 붙은 경우 제외
-    const name=segs[ni].replace(/^[^가-힣A-Za-z\[(]+/,"").trim();
-    const rest=segs.slice(ni+1);
-    const si=rest.findIndex(s=>/\d+(?:\.\d+)?\s*(?:kg|g|ml|l|매|ea|개|입)/i.test(s));
-    const spec=si>=0?rest[si]:"";
-    const after=si>=0?rest.slice(si+1):rest;
-    const qi=after.findIndex(s=>/^\d{1,3}$/.test(s));const qty=qi>=0?after[qi]:"";
-    const ms=after.filter(s=>/\d{1,3}[,.]\d{3}/.test(s)).flatMap(money);
-    let price=null,note="";const q=+qty||0;
-    if(ms.length>=2){const a=ms[ms.length-2],b=ms[ms.length-1];if(q&&Math.abs(a*q-b)/b<0.03){price=a;note="박스 "+b.toLocaleString("ko-KR");}else price=Math.min(...ms);}
-    else if(ms.length===1)price=ms[0];
-    if(price==null)continue;
-    const tax=/면세/.test(t)?"면세":/과세/.test(t)?"과세":(hdr.tax||"과세");
-    const conf=s=>{const ws=(L.words||[]).filter(w=>w.t&&String(s).includes(w.t));return ws.length?Math.min(...ws.map(w=>w.c)):100;};
-    const weak=[];if(conf(name)<75)weak.push("name");if(spec&&conf(spec)<75)weak.push("spec");if(!/면세|과세/.test(t))weak.push("tax");
-    out.push({name,spec,qty,price:String(price),note,tax,weak});}
-  return out;}
+    const tk=t.split(" ");const fm=tk.findIndex(isMoney);if(fm<0)continue;
+    const ms0=tk.slice(fm).filter(isMoney).map(toN);let qi=-1;
+    if(ms0.length>=2)for(let i=fm-1;i>=0;i--){if(/^\d{1,3}$/.test(tk[i])&&+tk[i]>0&&Math.abs(ms0[0]*+tk[i]-ms0[1])/ms0[1]<0.03){qi=i;break;}}
+    if(qi<0)for(let i=fm-1;i>=0;i--){if(/^\d{1,3}$/.test(tk[i])){qi=i;break;}if(UNIT.test(tk[i])||/[가-힣]{2,}/.test(tk[i]))break;}
+    let si=-1;for(let i=(qi>=0?qi:fm)-1;i>=0;i--){if(UNIT.test(tk[i])){si=i;break;}if(/[가-힣]{2,}/.test(tk[i])&&!UNIT.test(tk[i]))break;}
+    const end=si>=0?si:(qi>=0?qi:fm);let st=0;if(/^\d{1,3}$/.test(tk[0]))st=1;
+    let nameT=tk.slice(st,end).filter(s=>/[가-힣A-Za-z0-9\[\]()]/.test(s));
+    if(!nameT.join("").match(/[가-힣]{2,}/))continue;
+    const ms=tk.slice(fm).filter(isMoney).map(toN);const q=qi>=0?+tk[qi]:0;
+    let price,note="";if(ms.length>=2){const a=ms[0],b=ms[1];if(q&&Math.abs(a*q-b)/b<0.03){price=a;note="박스 "+b.toLocaleString("ko-KR");}else price=Math.min(a,b);}else price=ms[0];
+    rows.push({nameT,spec:si>=0?tk[si]:"",qty:qi>=0?tk[qi]:"",price,note,raw:t,words:L.words||[]});}
+  /* 앞머리 카테고리(예: 김밥김)가 여러 줄에 똑같이 붙으면 떼어 냄 */
+  const firsts={};rows.forEach(r=>{const f=r.nameT[0];if(r.nameT.length>1&&f&&f.length<=4)firsts[f]=(firsts[f]||0)+1;});
+  return rows.map(r=>{let cat="";if(r.nameT.length>1&&firsts[r.nameT[0]]>=2){cat=r.nameT[0];r.nameT=r.nameT.slice(1);}
+    const name=r.nameT.join(" ");const conf=s=>{const ws=r.words.filter(w=>w.t&&String(s).includes(w.t));return ws.length?Math.min(...ws.map(w=>w.c)):100;};
+    const weak=[];if(conf(name)<70)weak.push("name");if(r.spec&&(conf(r.spec)<80||/[^\w가-힣()\/.*×x\s]/.test(r.spec.replace(/[gG]/g,""))))weak.push("spec");if(!/면세|과세/.test(r.raw))weak.push("tax");
+    return {cat,name,spec:r.spec,qty:r.qty,price:String(r.price),note:r.note,tax:/면세/.test(r.raw)?"면세":/과세/.test(r.raw)?"과세":(hdr.tax||"과세"),weak};});}
 async function loadTess(){if(window.Tesseract)return window.Tesseract;
   await new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";s.onload=res;s.onerror=rej;document.head.appendChild(s);});return window.Tesseract;}
 function imgEl(blob){return new Promise((res,rej)=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{res(im);};im.onerror=rej;im.src=u;});}
@@ -8933,7 +8930,10 @@ function thumb(im){for(const [w,qq] of [[1400,.72],[1100,.62],[850,.55]]){const 
 async function readImage(f){const T=await loadTess();const im=await imgEl(f);
   const w=await T.createWorker(["kor","eng"],1,{logger:m=>{if(m.status==="recognizing text"){R.busyMsg=`글자를 읽는 중… ${Math.round(m.progress*100)}%`;const el=document.querySelector("#rqMain .hload");if(el)el.textContent=R.busyMsg;}else if(/load/.test(m.status||"")){R.busyMsg="글자 읽기 준비 중… (처음 한 번은 몇 초 걸립니다)";const el=document.querySelector("#rqMain .hload");if(el)el.textContent=R.busyMsg;}}});
   try{const {data}=await w.recognize(prep(im),{},{blocks:true,text:true});
-    const lines=[];for(const b of data.blocks||[])for(const pp of b.paragraphs||[])for(const l of pp.lines||[])lines.push({text:l.text,words:(l.words||[]).map(x=>({t:x.text,c:x.confidence}))});
+    /* 한글은 글자 하나씩 잡히므로 글자 사이 간격으로 띄어쓰기를 다시 만듦 */
+    const lines=[];for(const b of data.blocks||[])for(const pp of b.paragraphs||[])for(const l of pp.lines||[]){const ws=(l.words||[]).filter(x=>x.text&&x.text.trim());if(!ws.length)continue;
+      const hs=ws.map(x=>x.bbox.y1-x.bbox.y0).sort((p,q)=>p-q),hh=hs[Math.floor(hs.length/2)]||20;let txt="";ws.forEach((x,i)=>{if(i){const gap=x.bbox.x0-ws[i-1].bbox.x1;txt+=gap>hh*0.35?" ":"";}txt+=x.text;});
+      lines.push({text:txt,words:ws.map(x=>({t:x.text,c:x.confidence}))});}
     const all=data.text||"";const hdr=headInfo(all);const items=ocrItems(lines,hdr).map(o=>Object.assign(blankItem(""),o,{vat:hdr.vat||"별도"}));
     const cm=all.match(/([가-힣]{2,4}\s*(?:과장|대리|부장|차장|팀장|사원|주임|실장|이사|매니저)?)\s*\(?\s*(01\d-\d{3,4}-\d{4})/);
     return {items,hdr,all,contact:cm?(cm[1].trim()+" "+cm[2]):"",img:thumb(im)};}
