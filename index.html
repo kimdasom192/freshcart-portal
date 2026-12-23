@@ -316,6 +316,8 @@ button,input,select{font:inherit;color:inherit}
 .rqdrop{padding:14px 10px!important;text-align:center}.rqdrop.over{border-color:var(--forest);background:var(--forest-soft)}
 .rqnew{font-size:10.5px;font-weight:700;color:var(--warn);background:var(--warn-soft);border-radius:999px;padding:0 6px}
 .rqgsearch{display:flex;gap:6px}.rqgsearch input{flex:1}
+.rqtbl .xin.weak,.rqtbl select.weak{background:#fff7e0;border-color:#d69e2e}
+.rqimg{padding:8px}.rqimg img{display:block;max-width:100%;max-height:620px;margin:0 auto;border-radius:6px}
 .rqrev{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-radius:8px;background:var(--warn-soft);font-size:13px}
 .rqnote{margin:0}
 .rqcat .qhead h2{flex:1;margin:0}.rqcatname{font:inherit;font-size:15px;font-weight:700;border:1px dashed transparent;border-radius:6px;padding:3px 6px;background:transparent;color:var(--ink);width:min(420px,100%)}
@@ -8891,11 +8893,58 @@ function fromJson(J){const L=Array.isArray(J)?J:J.quotes||(J.quote?[J.quote]:J.i
   return L.map(x=>Object.assign(blankQ(),{vendor:x.vendor||"",date:x.date||today(),contact:x.contact||"",title:x.title||"",terms:x.terms||"",source:{how:"claude",file:x.file||x.source||""},reviewed:false,
     items:(x.items||[]).map(it=>Object.assign(blankItem(it.cat||it.category||""),{name:it.name||"",origin:it.origin||"",spec:it.spec||"",unit:it.unit||"",qty:it.qty!=null?String(it.qty):"",
       price:it.price!=null&&it.price!==""?String(it.price):"",vat:it.vat==="포함"?"포함":"별도",tax:it.tax==="면세"?"면세":"과세",note:it.note||""}))}));}
+/* ---------- 이미지 견적: 브라우저에서 글자 읽기(OCR) → 확인 화면 ---------- */
+function ocrItems(lines,hdr){
+  const HG=s=>(String(s).match(/[가-힣]/g)||[]).length;
+  const money=s=>{const m=String(s).replace(/(\d{1,3})\.(\d{3})(?!\d)/g,"$1,$2").match(/\d{1,3}(?:,\d{3})+|\d{4,7}/g);return m?m.map(x=>+x.replace(/,/g,"")):[];};
+  const out=[];
+  for(const L of lines){const t=String(L.text||"").replace(/\n/g," ");
+    if(/01\d-\d{3,4}-\d{4}|20\d{2}-\d{2}-\d{2}|e-?mail|fax|☎/i.test(t))continue;
+    if(!/\d{1,3}[,.]\d{3}|\d{4,}/.test(t))continue;
+    const segs=t.replace(/^\s*\d{1,3}\s*[|｜]/,"").split(/\s{3,}|[|｜]/).map(s=>s.trim()).filter(Boolean);
+    let ni=-1,best=0;segs.forEach((s,i)=>{const h=HG(s.replace(/면세|과세/g,""));if(h>best&&h>=3){best=h;ni=i;}});
+    if(ni<0)continue;
+    // 이름 앞쪽에 같은 짧은 카테고리 세그먼트가 붙은 경우 제외
+    const name=segs[ni].replace(/^[^가-힣A-Za-z\[(]+/,"").trim();
+    const rest=segs.slice(ni+1);
+    const si=rest.findIndex(s=>/\d+(?:\.\d+)?\s*(?:kg|g|ml|l|매|ea|개|입)/i.test(s));
+    const spec=si>=0?rest[si]:"";
+    const after=si>=0?rest.slice(si+1):rest;
+    const qi=after.findIndex(s=>/^\d{1,3}$/.test(s));const qty=qi>=0?after[qi]:"";
+    const ms=after.filter(s=>/\d{1,3}[,.]\d{3}/.test(s)).flatMap(money);
+    let price=null,note="";const q=+qty||0;
+    if(ms.length>=2){const a=ms[ms.length-2],b=ms[ms.length-1];if(q&&Math.abs(a*q-b)/b<0.03){price=a;note="박스 "+b.toLocaleString("ko-KR");}else price=Math.min(...ms);}
+    else if(ms.length===1)price=ms[0];
+    if(price==null)continue;
+    const tax=/면세/.test(t)?"면세":/과세/.test(t)?"과세":(hdr.tax||"과세");
+    const conf=s=>{const ws=(L.words||[]).filter(w=>w.t&&String(s).includes(w.t));return ws.length?Math.min(...ws.map(w=>w.c)):100;};
+    const weak=[];if(conf(name)<75)weak.push("name");if(spec&&conf(spec)<75)weak.push("spec");if(!/면세|과세/.test(t))weak.push("tax");
+    out.push({name,spec,qty,price:String(price),note,tax,weak});}
+  return out;}
+async function loadTess(){if(window.Tesseract)return window.Tesseract;
+  await new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";s.onload=res;s.onerror=rej;document.head.appendChild(s);});return window.Tesseract;}
+function imgEl(blob){return new Promise((res,rej)=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{res(im);};im.onerror=rej;im.src=u;});}
+function prep(im){/* 2배 키우고 흑백·대비 올리기 → 글자 인식이 훨씬 좋아짐 */
+  const k=im.naturalWidth<1800?2:1,c=document.createElement("canvas");c.width=im.naturalWidth*k;c.height=im.naturalHeight*k;const g=c.getContext("2d");g.imageSmoothingQuality="high";g.drawImage(im,0,0,c.width,c.height);
+  const d=g.getImageData(0,0,c.width,c.height),a=d.data;let lo=255,hi=0;for(let i=0;i<a.length;i+=4){const v=a[i]*.299+a[i+1]*.587+a[i+2]*.114;a[i]=v;if(v<lo)lo=v;if(v>hi)hi=v;}
+  const sc=255/Math.max(1,hi-lo);for(let i=0;i<a.length;i+=4){const v=(a[i]-lo)*sc;a[i]=a[i+1]=a[i+2]=v;}g.putImageData(d,0,0);return c;}
+function thumb(im){for(const [w,qq] of [[1400,.72],[1100,.62],[850,.55]]){const k=Math.min(1,w/im.naturalWidth),c=document.createElement("canvas");c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+    const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);const u=c.toDataURL("image/jpeg",qq);if(u.length<700000)return u;}return "";}
+async function readImage(f){const T=await loadTess();const im=await imgEl(f);
+  const w=await T.createWorker(["kor","eng"],1,{logger:m=>{if(m.status==="recognizing text"){R.busyMsg=`글자를 읽는 중… ${Math.round(m.progress*100)}%`;const el=document.querySelector("#rqMain .hload");if(el)el.textContent=R.busyMsg;}else if(/load/.test(m.status||"")){R.busyMsg="글자 읽기 준비 중… (처음 한 번은 몇 초 걸립니다)";const el=document.querySelector("#rqMain .hload");if(el)el.textContent=R.busyMsg;}}});
+  try{const {data}=await w.recognize(prep(im),{},{blocks:true,text:true});
+    const lines=[];for(const b of data.blocks||[])for(const pp of b.paragraphs||[])for(const l of pp.lines||[])lines.push({text:l.text,words:(l.words||[]).map(x=>({t:x.text,c:x.confidence}))});
+    const all=data.text||"";const hdr=headInfo(all);const items=ocrItems(lines,hdr).map(o=>Object.assign(blankItem(""),o,{vat:hdr.vat||"별도"}));
+    const cm=all.match(/([가-힣]{2,4}\s*(?:과장|대리|부장|차장|팀장|사원|주임|실장|이사|매니저)?)\s*\(?\s*(01\d-\d{3,4}-\d{4})/);
+    return {items,hdr,all,contact:cm?(cm[1].trim()+" "+cm[2]):"",img:thumb(im)};}
+  finally{try{await w.terminate();}catch(e){}}}
 async function readFiles(list){
-  if(R.busy)return;R.busy=true;render();const made=[];
+  if(R.busy)return;R.busy=true;R.busyMsg="";render();const made=[];
   for(const f of list){try{const buf=await f.arrayBuffer();
       if(/\.json$/i.test(f.name)){const qs=fromJson(JSON.parse(new TextDecoder().decode(buf)));qs.forEach(q=>{q.source.file=q.source.file||f.name;});made.push(...qs);continue;}
-      if(/\.(png|jpe?g|gif|webp|heic)$/i.test(f.name)){toast(`${f.name}: 사진은 바로 읽을 수 없습니다. 수리에게 보내 가져오기 파일로 받아 주세요`);continue;}
+      if(/\.(png|jpe?g|gif|webp|bmp)$/i.test(f.name)||/^image\//.test(f.type||"")){const r=await readImage(f);const h=r.hdr||{};
+        if(!r.items.length)toast(`${f.name}: 이미지에서 단가 줄을 찾지 못했습니다. 빈 견적으로 열어 둘 테니 원본을 보며 넣어 주세요`);
+        made.push(Object.assign(blankQ(),{vendor:h.vendor||"",date:h.date||today(),contact:r.contact,title:(h.vendor?h.vendor+" ":"")+"견적 (이미지)",source:{how:"ocr",file:f.name,img:r.img},reviewed:false,items:r.items.length?r.items:[blankItem()]}));continue;}
       const r=/\.pdf$/i.test(f.name)?await readPdf(buf):readSheet(XLSX.read(buf,{type:"array"}));
       if(!r.items.length){toast(`${f.name}: ${r.why||"품목을 찾지 못했습니다"}. 수리에게 보내 주시면 정리해 드립니다`);continue;}
       const h=r.hdr||{};const v=h.vendor||f.name.replace(/\.[^.]+$/,"").replace(/견적서|견적|\(?프레시카트\)?|[_\-]/g," ").trim();
@@ -8908,7 +8957,7 @@ async function readFiles(list){
 /* ---------- 화면 ---------- */
 function shell(el){el.innerHTML=`<div class="qgrid">
     <aside class="qside panel2">
-      <label class="drop drop-row rqdrop" id="rqDrop" for="rqIn"><strong>받은 견적 올리기</strong><span class="small muted">PDF · 엑셀 · 가져오기 파일(.json)</span><input type="file" id="rqIn" multiple hidden accept=".pdf,.xlsx,.xls,.csv,.json"></label>
+      <label class="drop drop-row rqdrop" id="rqDrop" for="rqIn"><strong>받은 견적 올리기</strong><span class="small muted">PDF · 엑셀 · 이미지(PNG·JPG, 캡처는 Ctrl+V) · 가져오기 파일(.json)</span><input type="file" id="rqIn" multiple hidden accept=".pdf,.xlsx,.xls,.csv,.json,.png,.jpg,.jpeg,.webp,.bmp,image/*"></label>
       <button class="btn" type="button" id="rqNew">직접 입력</button>
       <input type="search" id="rqFind" class="sel" placeholder="업체·견적 찾기" aria-label="받은 견적 찾기">
       <ul class="qlist" id="rqList"></ul>
@@ -8918,6 +8967,9 @@ function shell(el){el.innerHTML=`<div class="qgrid">
   ["dragover","dragenter"].forEach(e=>dr.addEventListener(e,ev=>{ev.preventDefault();dr.classList.add("over");}));
   ["dragleave","drop"].forEach(e=>dr.addEventListener(e,ev=>{ev.preventDefault();dr.classList.remove("over");}));
   dr.addEventListener("drop",ev=>readFiles([...ev.dataTransfer.files]));
+  if(!R.paste){R.paste=true;document.addEventListener("paste",ev=>{const d=$("rqDrop");if(!d||!d.offsetParent)return;const t=ev.target;if(t&&/^(INPUT|TEXTAREA)$/.test(t.tagName))return;
+    const fs=[...(ev.clipboardData&&ev.clipboardData.files||[])].filter(f=>/^image\//.test(f.type));if(!fs.length)return;ev.preventDefault();
+    readFiles(fs.map((f,i)=>new File([f],`캡처_${today()}${fs.length>1?"_"+(i+1):""}.png`,{type:f.type})));});}
   $("rqNew").onclick=()=>{flush();R.cur=blankQ();R.cur.items=[blankItem()];R.gq="";render();save(true);setTimeout(()=>{const v=$("rqVendor");if(v)v.focus();},50);};
   $("rqFind").oninput=e=>{R.q=e.target.value.trim();renderList();};}
 function renderList(){const ul=$("rqList");if(!ul)return;const k=squash(R.q);
@@ -8936,12 +8988,12 @@ function searchHtml(){const k=squash(R.gq);if(!k)return "";const hits=[];
       <td>${esc(q.vendor)}</td><td class="num small">${esc(q.date)}</td><td><button type="button" class="btn sm" data-gopen="${esc(q.id)}">열기</button></td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">저장한 받은 견적에 맞는 품목이 없습니다.</p>`}</div>`;}
 function render(){const m=$("rqMain");if(!m)return;
   const gs=`<div class="rqgsearch"><input type="search" id="rqG" class="sel" placeholder="받은 견적 전체에서 품목 찾기 (예: 큐민, 블루베리)" value="${esc(R.gq)}" aria-label="품목 찾기"><button type="button" class="btn" id="rqGGo">찾기</button></div>`;
-  if(R.busy){m.innerHTML=gs+`<div class="panel2"><p class="hload">파일을 읽는 중입니다…</p></div>`;bindTop();return;}
+  if(R.busy){m.innerHTML=gs+`<div class="panel2"><p class="hload">${esc(R.busyMsg||"파일을 읽는 중입니다…")}</p></div>`;bindTop();return;}
   if(R.gq){m.innerHTML=gs+searchHtml();bindTop();return;}
   if(!R.cur){m.innerHTML=gs+`<div class="panel2 qblank"><h2>받은 견적</h2><p class="muted">업체에서 받은 견적서를 올리면 표로 정리해 저장합니다. 글자가 있는 PDF와 엑셀은 바로 읽고, 사진·카탈로그처럼 복잡한 자료는 수리에게 보내 가져오기 파일(.json)로 받아 올리면 됩니다. 단가가 없는 자료도 취급 품목 기록용으로 저장할 수 있습니다.</p></div>`;bindTop();return;}
   const q=R.cur,I=index();const cats=[...new Set(q.items.map(i=>i.cat||""))];if(!cats.length)cats.push("");
   const linked=q.items.filter(i=>i.link&&i.code).length,priced=q.items.filter(i=>num(i.price)>0).length;
-  m.innerHTML=gs+`${q.reviewed===false?`<div class="note warn rqrev">${q.source&&q.source.how==="claude"?"가져오기 파일":"파일"}에서 읽은 내용입니다${q.source&&q.source.file?` (${esc(q.source.file)})`:""}. 품목·규격·단가가 맞는지 확인하고 고친 뒤 <b>확인 완료</b>를 눌러 주세요. <button type="button" class="btn sm primary" id="rqOk">확인 완료</button></div>`:""}
+  m.innerHTML=gs+`${q.reviewed===false?`<div class="note warn rqrev">${q.source&&q.source.how==="claude"?"가져오기 파일":q.source&&q.source.how==="ocr"?"이미지":"파일"}에서 읽은 내용입니다${q.source&&q.source.file?` (${esc(q.source.file)})`:""}. 품목·규격·단가가 맞는지 확인하고 고친 뒤 <b>확인 완료</b>를 눌러 주세요.${q.source&&q.source.how==="ocr"?" 노란 칸은 글자가 흐려 확인이 필요한 곳입니다.":""} <button type="button" class="btn sm primary" id="rqOk">확인 완료</button></div>`:""}
     <div class="panel2"><div class="qhead"><h2>견적 정보</h2><span class="qsave" id="rqSave">${R.savedAt?"저장됨 · "+R.savedAt.toTimeString().slice(0,5):"자동 저장"}</span></div>
       <div class="qinfo">
         <label class="f">업체 (보낸 곳)<input type="text" id="rqVendor" value="${esc(q.vendor)}" list="rqVendors" placeholder="예: 맥그로우앤마리"></label>
@@ -8952,7 +9004,9 @@ function render(){const m=$("rqMain");if(!m)return;
         <label class="f qwide">조건 · 메모<textarea id="rqTerms" rows="2" placeholder="MOQ, 결제조건, 납기 등">${esc(q.terms)}</textarea></label>
       </div>
       <div class="acts2 qtools"><span class="muted small">${q.source&&q.source.file?`원본: ${esc(q.source.file)} · `:""}${q.by?`올린 사람: ${esc(q.by)}`:""}</span><span class="sp"></span>
+        ${q.source&&q.source.img?`<button class="btn sm" type="button" id="rqImgT" aria-expanded="${R.showImg!==false}">${R.showImg!==false?"원본 이미지 접기":"원본 이미지 보기"}</button>`:""}
         ${R.delAsk?`<button class="btn sm danger" type="button" id="rqDelOk">삭제 확인</button><button class="btn sm" type="button" id="rqDelNo">취소</button>`:`<button class="btn sm danger" type="button" id="rqDel">견적 삭제</button>`}</div></div>
+    ${q.source&&q.source.img&&R.showImg!==false?`<div class="panel2 rqimg"><img src="${q.source.img}" alt="받은 견적 원본 이미지"></div>`:""}
     <div class="qsum"><div><span>품목</span><b>${q.items.length}</b></div><div><span>단가 있는 품목</span><b>${priced}</b></div><div><span>우리 품목과 연결</span><b>${linked}</b></div><div><span>카테고리</span><b>${cats.filter(Boolean).length||"-"}</b></div></div>
     ${I?`<p class="muted small rqnote">기존 단가는 마진율 자료의 최근 매입단가, 판매가는 최근 90일${I.until?`(${esc(I.since)}~${esc(I.until)})`:""} 매출 수량이 가장 많은 거래처의 평균 판매가입니다. 견적 단가는 VAT 별도로 바꾸고 ‘환산’ 배수를 곱해 우리 단위로 비교합니다.</p>`
       :`<p class="muted small rqnote">${window.MAPI?"마진율 자료를 불러오는 중입니다…":"기존 단가·마진율 비교는 거래처 마진율 권한이 있어야 보입니다."}</p>`}
@@ -8966,13 +9020,13 @@ function catHtml(q,c){const its=q.items.filter(i=>(i.cat||"")===c);const I=index
     <div class="ptbl rqtbl"><table><thead><tr><th>제품명</th><th>원산지</th><th>규격</th><th>단위</th><th class="r">입수</th><th class="r">단가</th><th>VAT</th><th>과면세</th><th>비고</th><th>우리 품목 연결</th>${I?`<th>기존 매입처</th><th class="r">최근 매입단가</th><th class="r">견적(환산)</th><th class="r">차이</th><th>최다 매출처 · 판매가</th><th class="r">마진율 (기존 → 견적)</th>`:""}<th></th></tr></thead>
     <tbody>${its.map(it=>rowHtml(it,I)).join("")}</tbody></table></div>
     <div class="acts2" style="margin-top:6px"><button type="button" class="btn sm" data-additem="${esc(c)}">+ 품목 추가</button></div></section>`;}
-function rowHtml(it,I){const c=compare(it);const sg=it.link&&!it.code?suggest(it.name,4):[];const inp=(k,w,cls)=>`<input type="text" class="xin ${cls||""}" style="width:${w}px" data-f="${esc(it.id)}|${k}" value="${esc(it[k])}">`;
+function rowHtml(it,I){const c=compare(it);const sg=it.link&&!it.code?suggest(it.name,4):[];const wk=k=>(it.weak||[]).includes(k)?" weak":"";const inp=(k,w,cls)=>`<input type="text" class="xin ${cls||""}${wk(k)}" style="width:${w}px" data-f="${esc(it.id)}|${k}" value="${esc(it[k])}">`;
   return `<tr>
     <td>${inp("name",170)}</td><td>${inp("origin",64)}</td><td>${inp("spec",120)}</td><td>${inp("unit",48)}</td>
     <td class="r">${inp("qty",44,"r num")}${!it.qty&&autoQty(it.spec)?`<div class="muted small">규격 ${autoQty(it.spec)}</div>`:""}</td>
     <td class="r">${inp("price",76,"r num")}${!(num(it.price)>0)?`<div class="muted small">단가 없음</div>`:""}</td>
     <td><select data-f="${esc(it.id)}|vat"><option${it.vat!=="포함"?" selected":""}>별도</option><option${it.vat==="포함"?" selected":""}>포함</option></select></td>
-    <td><select data-f="${esc(it.id)}|tax"><option${it.tax!=="면세"?" selected":""}>과세</option><option${it.tax==="면세"?" selected":""}>면세</option></select></td>
+    <td><select data-f="${esc(it.id)}|tax" class="${wk("tax")}"><option${it.tax!=="면세"?" selected":""}>과세</option><option${it.tax==="면세"?" selected":""}>면세</option></select></td>
     <td>${inp("note",130)}</td>
     <td class="rqlink"><label class="small"><input type="checkbox" data-link="${esc(it.id)}"${it.link?" checked":""}> 연결</label>
       ${it.link?`<input type="text" class="xin num" style="width:96px" list="rqCodes" data-f="${esc(it.id)}|code" value="${esc(it.code)}" placeholder="품목코드">
@@ -8990,11 +9044,12 @@ function bindTop(){const g=$("rqG");if(!g)return;const go=()=>{R.gq=g.value.trim
 function bindMain(){const q=R.cur,m=$("rqMain");
   const bind=(id,k)=>{const el=$(id);if(el)el.oninput=()=>{q[k]=el.value;save();if(k==="vendor"||k==="title"||k==="date")renderList();};};
   bind("rqVendor","vendor");bind("rqDate","date");bind("rqContact","contact");bind("rqTitle","title");bind("rqTerms","terms");
-  const ok=$("rqOk");if(ok)ok.onclick=()=>{q.reviewed=true;save(true);render();renderList();toast("확인 완료로 저장했습니다");};
+  const it2=$("rqImgT");if(it2)it2.onclick=()=>{R.showImg=R.showImg===false;render();};
+  const ok=$("rqOk");if(ok)ok.onclick=()=>{q.items.forEach(i=>{delete i.weak;});q.reviewed=true;save(true);render();renderList();toast("확인 완료로 저장했습니다");};
   const d=$("rqDel");if(d)d.onclick=()=>{R.delAsk=true;render();};const dn=$("rqDelNo");if(dn)dn.onclick=()=>{R.delAsk=false;render();};
   const dk=$("rqDelOk");if(dk)dk.onclick=async()=>{const id=q.id;R.delAsk=false;clearTimeout(R.timer);R.dirty=false;try{await db().doc("rquotes/"+id).delete();}catch(e){toast("삭제하지 못했습니다");return;}R.cur=null;toast("받은 견적을 삭제했습니다");render();};
   m.querySelectorAll("[data-f]").forEach(el=>{const [id,k]=el.dataset.f.split("|");const it=q.items.find(i=>i.id===id);if(!it)return;
-    const ev=el.tagName==="SELECT"||k==="code"||k==="conv"?"change":"input";el.addEventListener(ev,()=>{it[k]=el.value.trim();save();if(ev==="change")render();});
+    const ev=el.tagName==="SELECT"||k==="code"||k==="conv"?"change":"input";el.addEventListener(ev,()=>{it[k]=el.value.trim();if(it.weak&&it.weak.includes(k)){it.weak=it.weak.filter(x=>x!==k);el.classList.remove("weak");}save();if(ev==="change")render();});
     if(ev==="input")el.addEventListener("change",()=>{if(k==="price"||k==="qty"||k==="spec"||k==="unit")render();});});
   m.querySelectorAll("[data-link]").forEach(el=>el.onchange=()=>{const it=q.items.find(i=>i.id===el.dataset.link);it.link=el.checked;save();render();});
   m.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{const [id,code]=b.dataset.pick.split("|");const it=q.items.find(i=>i.id===id);it.code=code;save();render();});
