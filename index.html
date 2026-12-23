@@ -391,7 +391,18 @@ button,input,select{font:inherit;color:inherit}
 .cssum .big{background:var(--forest);border-color:var(--forest);color:var(--on-forest)}.cssum .big span,.cssum .big i{color:inherit;opacity:.85}.cssum .big b{font-size:30px}.cssum .big small{font-size:15px;margin-left:3px}
 .cssum b.in,.cstbl td.in{color:var(--forest)}.cssum b.out,.cstbl td.out{color:var(--bad)}
 .csadd h2{margin:0 0 8px}
-.csform{display:grid;grid-template-columns:150px minmax(180px,2fr) 120px auto minmax(140px,1.4fr) auto;gap:10px;align-items:end}
+.csatt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12px;color:var(--muted)}
+.csfchip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:3px 4px 3px 6px;background:var(--surface);color:var(--ink)}
+.csfchip img{width:22px;height:22px;object-fit:cover;border-radius:4px}
+.csclip{border:1px solid var(--forest);background:var(--forest-soft);color:var(--forest);border-radius:999px;padding:2px 10px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.csov{position:fixed;inset:0;z-index:300;background:rgba(15,26,18,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.csmodal{width:min(720px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:var(--surface);border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.3);overflow:hidden}
+.csmh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}.csmh h3{margin:0;font-size:15px}
+.csmb{padding:14px 16px;overflow:auto}.csbig{min-height:240px;border:1px solid var(--line);border-radius:10px;background:var(--sunk);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.csbig img{max-width:100%;max-height:62vh;display:block}.csbig iframe{width:100%;height:62vh;border:0;background:#fff}
+.csthumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.csth{border:2px solid var(--line);border-radius:8px;background:var(--surface);padding:8px 12px;font:inherit;font-size:12px;cursor:pointer}.csth.on{border-color:var(--forest)}
+.csmf{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--line);background:var(--sunk)}
+.csform{display:grid;grid-template-columns:150px minmax(180px,2fr) 120px auto minmax(140px,1.4fr) auto auto;gap:10px;align-items:end}
 .csform .f{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}
 .csform input{padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:14px;color:var(--ink);min-width:0}
 .csform input:focus{border-color:var(--forest);outline:none}
@@ -9083,25 +9094,62 @@ const won=n=>(n<0?"−":"")+Math.abs(Math.round(n||0)).toLocaleString("ko-KR");
 const num=v=>{const n=+String(v==null?"":v).replace(/[,\s원₩]/g,"");return isFinite(n)?n:NaN;};
 const db=()=>window.FC&&window.FC.db, me=()=>(window.FC&&window.FC.profile)||{};
 const col=()=>db().collection("pettyCash");
-const C={on:false,list:[],mon:"all",q:"",edit:null,del:null,f:{date:today(),desc:"",amt:"",kind:"out",memo:""},ok:false,err:false};
+const C={on:false,list:[],mon:"all",q:"",edit:null,del:null,f:{date:today(),desc:"",amt:"",kind:"out",memo:""},ok:false,err:false,pend:[]};
+/* 영수증·자료 첨부: 파일은 pettyCash/att_* 문서(kind:"att")에 따로 저장, 장부 줄에는 목록(atts)만 */
+const ATT_MAX=880000;
+function fileUrl(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f);});}
+async function packFile(f){
+  if(/^image\//.test(f.type)&&!/svg/.test(f.type)){const u=URL.createObjectURL(f);const im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=u;});
+    for(const [w,q] of [[1800,.8],[1400,.72],[1100,.62],[850,.55]]){const k=Math.min(1,w/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement("canvas");c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+      const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);const d=c.toDataURL("image/jpeg",q);if(d.length<ATT_MAX){URL.revokeObjectURL(u);return {name:f.name.replace(/\.[^.]+$/,"")+".jpg",type:"image/jpeg",data:d};}}
+    URL.revokeObjectURL(u);return null;}
+  const d=await fileUrl(f);return d.length<ATT_MAX?{name:f.name,type:f.type||"application/octet-stream",data:d}:null;}
+async function packAll(files){const out=[];for(const f of files){try{const p=await packFile(f);if(p)out.push(p);else toast(`${f.name}: 파일이 너무 큽니다 (PDF·자료는 약 650KB까지)`);}catch(e){toast(`${f.name}을(를) 읽지 못했습니다`);}}return out;}
+async function putAtts(entryId,packs){const metas=[];for(const p of packs){const id="att_"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+    await col().doc(id).set({kind:"att",entry:entryId,name:p.name,type:p.type,data:p.data,by:me().name||"",at:Date.now()});metas.push({id,name:p.name,type:p.type});}return metas;}
+async function addAtts(id,files){if(!canEditCash())return;const r=C.list.find(x=>x.id===id);if(!r)return;const packs=await packAll(files);if(!packs.length)return;
+  try{const metas=await putAtts(id,packs);const up=Object.assign({},r,{atts:[...(r.atts||[]),...metas]});delete up.id;await col().doc(id).set(up);toast(`첨부 ${metas.length}개를 더했습니다`);}catch(e){toast("첨부를 저장하지 못했습니다");}}
+async function rmAtt(id,attId){if(!canEditCash())return;const r=C.list.find(x=>x.id===id);if(!r)return;
+  try{await col().doc(attId).delete();const up=Object.assign({},r,{atts:(r.atts||[]).filter(a=>a.id!==attId)});delete up.id;await col().doc(id).set(up);toast("첨부를 뺐습니다");}catch(e){toast("첨부를 빼지 못했습니다");}}
+const pickFiles=(cb)=>{const i=document.createElement("input");i.type="file";i.multiple=true;i.accept="image/*,.pdf,.xlsx,.xls,.csv,.hwp,.doc,.docx";i.onchange=()=>{if(i.files.length)cb([...i.files]);};i.click();};
+async function viewAtts(id,pos){const r=C.list.find(x=>x.id===id);if(!r||!(r.atts||[]).length)return;let cur=Math.min(pos||0,r.atts.length-1);const cache={};
+  const ov=document.createElement("div");ov.className="csov";document.body.appendChild(ov);
+  const close=()=>{ov.remove();document.removeEventListener("keydown",kd);};const kd=e=>{if(e.key==="Escape")close();};document.addEventListener("keydown",kd);
+  const paint=async()=>{const R2=C.list.find(x=>x.id===id)||r;const L=R2.atts||[];if(!L.length){close();return;}if(cur>=L.length)cur=L.length-1;const a=L[cur];
+    ov.innerHTML=`<div class="csmodal" role="dialog" aria-label="첨부 보기"><div class="csmh"><h3>${esc(R2.desc)} · ${esc(R2.date)} · ${R2.kind==="in"?"+":"−"}${won(R2.amt)}원</h3><button type="button" class="btn sm" data-x="1">닫기</button></div>
+      <div class="csmb"><div class="csbig" id="csBig"><p class="muted">불러오는 중…</p></div>
+      ${L.length>1?`<div class="csthumbs">${L.map((t,i)=>`<button type="button" class="csth${i===cur?" on":""}" data-i="${i}" title="${esc(t.name)}">${/^image/.test(t.type)?"사진 "+(i+1):/pdf/.test(t.type)?"PDF":"자료"}</button>`).join("")}</div>`:""}</div>
+      <div class="csmf"><span class="small muted">${esc(a.name)} · ${cur+1}/${L.length}</span><span><button type="button" class="btn sm" data-dl="1">원본 받기</button>${canEditCash()?` <button type="button" class="btn sm danger" data-rm="1">첨부 빼기</button>`:""}</span></div></div>`;
+    ov.onclick=e=>{if(e.target===ov||e.target.closest("[data-x]"))close();};
+    ov.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{cur=+b.dataset.i;paint();});
+    let d=cache[a.id];if(!d){try{const s=await col().doc(a.id).get();d=s.exists?(s.data()||{}).data:null;cache[a.id]=d;}catch(e){d=null;}}
+    const big=ov.querySelector("#csBig");if(!big)return;
+    if(!d){big.innerHTML=`<p class="muted">첨부를 불러오지 못했습니다.</p>`;}
+    else if(/^image/.test(a.type))big.innerHTML=`<img src="${d}" alt="${esc(a.name)}">`;
+    else if(/pdf/.test(a.type)){const b=await (await fetch(d)).blob();big.innerHTML=`<iframe title="${esc(a.name)}" src="${URL.createObjectURL(b)}"></iframe>`;}
+    else big.innerHTML=`<p>미리보기가 없는 자료입니다. <b>원본 받기</b>로 열어 주세요.</p>`;
+    ov.querySelector("[data-dl]").onclick=()=>{if(!d)return;const x=document.createElement("a");x.href=d;x.download=a.name;x.click();};
+    const rm=ov.querySelector("[data-rm]");if(rm)rm.onclick=async()=>{if(rm.dataset.ok!=="1"){rm.dataset.ok="1";rm.textContent="정말 뺄까요?";setTimeout(()=>{if(rm.isConnected){rm.dataset.ok="";rm.textContent="첨부 빼기";}},3000);return;}
+      await rmAtt(id,a.id);setTimeout(paint,400);};};
+  paint();}
 
 function sorted(){return C.list.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.at||0)-(b.at||0));}
 function withBal(){let bal=0;return sorted().map(r=>{bal+=(r.kind==="in"?1:-1)*(+r.amt||0);return Object.assign({},r,{bal});});}
 function init(){if(C.on)return;C.on=true;
-  try{col().onSnapshot(s=>{C.ok=true;C.err=false;C.list=s.docs.map(d=>Object.assign({id:d.id},d.data()));render();},()=>{C.err=true;render();});}catch(e){C.err=true;}}
+  try{col().where("kind","in",["in","out"]).onSnapshot(s=>{C.ok=true;C.err=false;C.list=s.docs.map(d=>Object.assign({id:d.id},d.data()));render();},()=>{C.err=true;render();});}catch(e){C.err=true;}}
 /* 시제는 관리자(김다솜) 계정만 기록·수정, 다른 사람은 보기만 */
 const canEditCash=()=>{const F=window.FC||{};const u=(F.auth&&F.auth.currentUser&&F.auth.currentUser.uid)||(F.profile&&F.profile.uid);return !!u&&u===F.ADMIN_UID;};
 async function add(){if(!canEditCash())return;const f=C.f;const a=num(f.amt);
   if(!f.date){toast("날짜를 넣어 주세요");return;}if(!f.desc.trim()){toast("사용내역을 넣어 주세요");$("csDesc")&&$("csDesc").focus();return;}
   if(!(a>0)){toast("금액을 숫자로 넣어 주세요");$("csAmt")&&$("csAmt").focus();return;}
   const rec={date:f.date,desc:f.desc.trim(),amt:a,kind:f.kind==="in"?"in":"out",memo:(f.memo||"").trim(),by:me().name||"",uid:me().uid||"",at:Date.now()};
-  try{await col().doc().set(rec);}catch(e){toast(e&&(e.code==="not_granted"||e.code==="permission-denied")?"저장 권한이 없습니다. 보안 규칙(pettyCash)을 확인해 주세요":"저장하지 못했습니다");return;}
-  C.f={date:f.date,desc:"",amt:"",kind:f.kind,memo:""};toast(`${rec.desc} ${won(a)}원 ${rec.kind==="in"?"입금":"출금"} 기록`);render();setTimeout(()=>{const d=$("csDesc");if(d)d.focus();},30);}
+  try{const ref=col().doc();if(C.pend.length)rec.atts=await putAtts(ref.id,C.pend);await ref.set(rec);}catch(e){toast(e&&(e.code==="not_granted"||e.code==="permission-denied")?"저장 권한이 없습니다. 보안 규칙(pettyCash)을 확인해 주세요":"저장하지 못했습니다");return;}
+  C.pend=[];C.f={date:f.date,desc:"",amt:"",kind:f.kind,memo:""};toast(`${rec.desc} ${won(a)}원 ${rec.kind==="in"?"입금":"출금"} 기록`);render();setTimeout(()=>{const d=$("csDesc");if(d)d.focus();},30);}
 async function saveEdit(id){if(!canEditCash())return;const r=C.list.find(x=>x.id===id);if(!r)return;const g=k=>$(`cse-${k}`);
   const a=num(g("amt").value);if(!(a>0)){toast("금액을 숫자로 넣어 주세요");return;}
   const up=Object.assign({},r,{date:g("date").value||r.date,desc:g("desc").value.trim()||r.desc,amt:a,kind:g("kind").value,memo:g("memo").value.trim(),editedBy:me().name||"",editedAt:Date.now()});delete up.id;
   try{await col().doc(id).set(up);C.edit=null;toast("고쳤습니다");}catch(e){toast("고치지 못했습니다");}}
-async function del(id){if(!canEditCash())return;try{await col().doc(id).delete();C.del=null;toast("기록을 지웠습니다");}catch(e){toast("지우지 못했습니다");}}
+async function del(id){if(!canEditCash())return;const r0=C.list.find(x=>x.id===id);try{for(const a of (r0&&r0.atts)||[]){try{await col().doc(a.id).delete();}catch(e){}}await col().doc(id).delete();C.del=null;toast("기록을 지웠습니다");}catch(e){toast("지우지 못했습니다");}}
 
 function render(){const root=$("pCash");if(!root||root.hidden&&!C.on)return;const ed=canEditCash();
   const act=document.activeElement&&document.activeElement.id;
@@ -9128,27 +9176,29 @@ function render(){const root=$("pCash");if(!root||root.hidden&&!C.on)return;cons
         <label class="f">금액<input type="text" id="csAmt" value="${esc(f.amt)}" inputmode="numeric" placeholder="0" class="num r"></label>
         <div class="f"><span>입금/출금</span><div class="seg2 cskind" role="group" aria-label="입금 출금"><button type="button" data-kind="in" aria-pressed="${f.kind==="in"}">입금 +</button><button type="button" data-kind="out" aria-pressed="${f.kind!=="in"}">출금 −</button></div></div>
         <label class="f csw">비고 (선택)<input type="text" id="csMemo" value="${esc(f.memo)}" placeholder="영수증 번호, 청구처 등"></label>
+        <button class="btn" type="button" id="csAttBtn">📎 영수증·자료</button>
         <button class="btn primary" type="submit">기록</button>
       </div>
+      ${C.pend.length?`<div class="csatt">첨부 ${C.pend.length}개 · ${C.pend.map((a,i)=>`<span class="csfchip">${/^image/.test(a.type)?`<img src="${a.data}" alt="">`:"📄"}${esc(a.name)} <button type="button" class="x" data-prm="${i}" aria-label="첨부 빼기">×</button></span>`).join("")}</div>`:""}
       <p class="muted small" style="margin:6px 0 0">${num(f.amt)>0?`기록하면 잔액이 <b>${won(bal)}원 → ${won(bal+(f.kind==="in"?1:-1)*num(f.amt))}원</b>이 됩니다. (오늘 이후 날짜 기록 기준)`:"Enter를 누르면 바로 기록됩니다."}</p></form>`:`<p class="panel2 muted small" style="margin:0">보기 전용입니다. 시제 기록 추가·수정은 담당자만 할 수 있습니다.</p>`}
     <div class="acts2 csbar"><h2 class="xtt">시제 장부 <span class="muted">${rows.length}건</span></h2><span class="sp"></span>
       <input type="search" id="csQ" class="sel" placeholder="사용내역 찾기" value="${esc(C.q)}" style="width:180px">
       <select id="csMon" class="sel" aria-label="달"><option value="all"${C.mon==="all"?" selected":""}>전체 기간</option>${mons.map(m=>`<option value="${m}"${m===C.mon?" selected":""}>${+m.slice(0,4)}년 ${+m.slice(5)}월</option>`).join("")}</select>
       <button class="btn" type="button" id="csXlsx"${rows.length?"":" disabled"}>엑셀 받기</button></div>
-    <div class="ptbl cstbl"><table><thead><tr><th>날짜</th><th>사용내역</th><th class="r">금액</th><th>입금/출금</th><th class="r">잔액</th><th>비고</th><th>기록</th><th></th></tr></thead><tbody>
+    <div class="ptbl cstbl"><table><thead><tr><th>날짜</th><th>사용내역</th><th class="r">금액</th><th>입금/출금</th><th class="r">잔액</th><th>비고</th><th>첨부</th><th>기록</th><th></th></tr></thead><tbody>
       ${rows.length?rows.slice().reverse().map(r=>C.edit===r.id?editRow(r):`<tr>
         <td class="num">${esc(r.date)}</td><td><b>${esc(r.desc)}</b></td><td class="r num ${r.kind==="in"?"in":"out"}">${r.kind==="in"?"+":"−"}${won(r.amt)}</td>
         <td><span class="cspill ${r.kind==="in"?"in":"out"}">${r.kind==="in"?"입금":"출금"}</span></td><td class="r num"><b>${won(r.bal)}</b></td>
-        <td class="small">${esc(r.memo||"")}</td><td class="small muted">${esc(r.by||"")}</td>
+        <td class="small">${esc(r.memo||"")}</td><td>${(r.atts||[]).length?`<button type="button" class="csclip" data-view="${esc(r.id)}" aria-label="첨부 ${r.atts.length}개 보기">📎 ${r.atts.length}</button>`:`<span class="muted small">-</span>`}</td><td class="small muted">${esc(r.by||"")}</td>
         <td class="csact">${ed?`<button type="button" class="btn sm" data-edit="${esc(r.id)}">고치기</button>${C.del===r.id?`<button type="button" class="btn sm danger" data-delok="${esc(r.id)}">삭제?</button>`:`<button type="button" class="x" data-del="${esc(r.id)}" aria-label="기록 삭제">×</button>`}`:""}</td></tr>`).join("")
-        :`<tr><td colspan="8" class="hempty">${C.ok?"기록이 없습니다.":"불러오는 중입니다…"}</td></tr>`}</tbody></table></div>
+        :`<tr><td colspan="9" class="hempty">${C.ok?"기록이 없습니다.":"불러오는 중입니다…"}</td></tr>`}</tbody></table></div>
     <p class="muted small">잔액은 날짜 순서대로 입금은 더하고 출금은 빼서 계산합니다. 같은 날 기록은 입력한 순서대로 계산합니다.</p>
   </div>`;
   bind();if(act){const el=$(act);if(el){el.focus();try{if(el.type==="text"||el.type==="search")el.setSelectionRange(el.value.length,el.value.length);}catch(e){}}}}
 function editRow(r){return `<tr class="csedit"><td><input type="date" id="cse-date" value="${esc(r.date)}"></td><td><input type="text" id="cse-desc" value="${esc(r.desc)}" class="xin" style="width:100%"></td>
   <td class="r"><input type="text" id="cse-amt" value="${esc(r.amt)}" class="xin r num" style="width:90px" inputmode="numeric"></td>
   <td><select id="cse-kind"><option value="in"${r.kind==="in"?" selected":""}>입금</option><option value="out"${r.kind!=="in"?" selected":""}>출금</option></select></td><td class="r num muted">${won(r.bal)}</td>
-  <td><input type="text" id="cse-memo" value="${esc(r.memo||"")}" class="xin" style="width:100%"></td><td></td>
+  <td><input type="text" id="cse-memo" value="${esc(r.memo||"")}" class="xin" style="width:100%"></td><td><button type="button" class="btn sm" data-eatt="${esc(r.id)}">📎 ${(r.atts||[]).length?r.atts.length+" · 더하기":"첨부"}</button></td><td></td>
   <td class="csact"><button type="button" class="btn sm primary" data-esave="${esc(r.id)}">저장</button><button type="button" class="btn sm" data-ecancel="1">취소</button></td></tr>`;}
 function bind(){const root=$("pCash");
   const keep=(id,k)=>{const el=$(id);if(el)el.addEventListener("input",()=>{C.f[k]=el.value;if(k==="amt"){const p=root.querySelector(".csadd p");if(p){const a=num(el.value);const bal=(withBal().slice(-1)[0]||{bal:0}).bal;p.innerHTML=a>0?`기록하면 잔액이 <b>${won(bal)}원 → ${won(bal+(C.f.kind==="in"?1:-1)*a)}원</b>이 됩니다. (오늘 이후 날짜 기록 기준)`:"Enter를 누르면 바로 기록됩니다.";}}});};
@@ -9162,6 +9212,10 @@ function bind(){const root=$("pCash");
   root.querySelectorAll("[data-esave]").forEach(b=>b.onclick=()=>saveEdit(b.dataset.esave));
   root.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{C.del=b.dataset.del;render();setTimeout(()=>{if(C.del===b.dataset.del){C.del=null;render();}},3000);});
   root.querySelectorAll("[data-delok]").forEach(b=>b.onclick=()=>del(b.dataset.delok));
+  const ab=$("csAttBtn");if(ab)ab.onclick=()=>pickFiles(async fs=>{const p=await packAll(fs);C.pend.push(...p);render();});
+  root.querySelectorAll("[data-prm]").forEach(b=>b.onclick=()=>{C.pend.splice(+b.dataset.prm,1);render();});
+  root.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>viewAtts(b.dataset.view,0));
+  root.querySelectorAll("[data-eatt]").forEach(b=>b.onclick=()=>pickFiles(fs=>addAtts(b.dataset.eatt,fs)));
   const x=$("csXlsx");if(x)x.onclick=()=>xlsx().catch(()=>toast("엑셀을 만들지 못했습니다"));}
 async function xlsx(){if(!window.ExcelJS){toast("엑셀 도구를 불러오지 못했습니다");return;}
   const all=withBal();const rows=all.filter(r=>C.mon==="all"||(r.date||"").slice(0,7)===C.mon);
