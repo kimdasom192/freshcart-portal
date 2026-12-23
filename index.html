@@ -8934,7 +8934,7 @@ async function readImage(f){const T=await loadTess();const im=await imgEl(f);
     const lines=[];for(const b of data.blocks||[])for(const pp of b.paragraphs||[])for(const l of pp.lines||[]){const ws=(l.words||[]).filter(x=>x.text&&x.text.trim());if(!ws.length)continue;
       const hs=ws.map(x=>x.bbox.y1-x.bbox.y0).sort((p,q)=>p-q),hh=hs[Math.floor(hs.length/2)]||20;let txt="";ws.forEach((x,i)=>{if(i){const gap=x.bbox.x0-ws[i-1].bbox.x1;const H2=/[가-힣]$/.test(ws[i-1].text)&&/^[가-힣]/.test(x.text);txt+=gap>hh*(H2?0.6:0.3)?" ":"";}txt+=x.text;});
       lines.push({text:txt,words:ws.map(x=>({t:x.text,c:x.confidence}))});}
-    const all=data.text||"";const hdr=headInfo(all);const items=ocrItems(lines,hdr).map(o=>Object.assign(blankItem(""),o,{vat:hdr.vat||"별도"}));
+    const all=data.text||"";const hdr=headInfo(all);const sq=all.replace(/\s/g,"");if(/(vat|부가세)[,(]*포함/i.test(sq))hdr.vat="포함";else if(/(vat|부가세)[,(]*별도/i.test(sq))hdr.vat="별도";const items=ocrItems(lines,hdr).map(o=>Object.assign(blankItem(""),o,{vat:hdr.vat||"별도"}));
     const cm=all.match(/([가-힣]{2,4}\s*(?:과장|대리|부장|차장|팀장|사원|주임|실장|이사|매니저)?)\s*\(?\s*(01\d-\d{3,4}-\d{4})/);
     return {items,hdr,all,contact:cm?(cm[1].trim()+" "+cm[2]):"",img:thumb(im)};}
   finally{try{await w.terminate();}catch(e){}}}
