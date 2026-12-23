@@ -9180,7 +9180,7 @@ function render(){const root=$("pCash");if(!root||root.hidden&&!C.on)return;cons
         <button class="btn primary" type="submit">기록</button>
       </div>
       ${C.pend.length?`<div class="csatt">첨부 ${C.pend.length}개 · ${C.pend.map((a,i)=>`<span class="csfchip">${/^image/.test(a.type)?`<img src="${a.data}" alt="">`:"📄"}${esc(a.name)} <button type="button" class="x" data-prm="${i}" aria-label="첨부 빼기">×</button></span>`).join("")}</div>`:""}
-      <p class="muted small" style="margin:6px 0 0">${num(f.amt)>0?`기록하면 잔액이 <b>${won(bal)}원 → ${won(bal+(f.kind==="in"?1:-1)*num(f.amt))}원</b>이 됩니다. (오늘 이후 날짜 기록 기준)`:"Enter를 누르면 바로 기록됩니다."}</p></form>`:`<p class="panel2 muted small" style="margin:0">보기 전용입니다. 시제 기록 추가·수정은 담당자만 할 수 있습니다.</p>`}
+      <p class="muted small" style="margin:6px 0 0">${num(f.amt)>0?`기록하면 잔액이 <b>${won(bal)}원 → ${won(bal+(f.kind==="in"?1:-1)*num(f.amt))}원</b>이 됩니다. (오늘 이후 날짜 기록 기준)`:"Enter를 누르면 바로 기록됩니다. 영수증 사진은 📎 버튼이나 Ctrl+V(캡처·복사한 이미지 붙여넣기)로 첨부할 수 있어요."}</p></form>`:`<p class="panel2 muted small" style="margin:0">보기 전용입니다. 시제 기록 추가·수정은 담당자만 할 수 있습니다.</p>`}
     <div class="acts2 csbar"><h2 class="xtt">시제 장부 <span class="muted">${rows.length}건</span></h2><span class="sp"></span>
       <input type="search" id="csQ" class="sel" placeholder="사용내역 찾기" value="${esc(C.q)}" style="width:180px">
       <select id="csMon" class="sel" aria-label="달"><option value="all"${C.mon==="all"?" selected":""}>전체 기간</option>${mons.map(m=>`<option value="${m}"${m===C.mon?" selected":""}>${+m.slice(0,4)}년 ${+m.slice(5)}월</option>`).join("")}</select>
@@ -9212,6 +9212,10 @@ function bind(){const root=$("pCash");
   root.querySelectorAll("[data-esave]").forEach(b=>b.onclick=()=>saveEdit(b.dataset.esave));
   root.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{C.del=b.dataset.del;render();setTimeout(()=>{if(C.del===b.dataset.del){C.del=null;render();}},3000);});
   root.querySelectorAll("[data-delok]").forEach(b=>b.onclick=()=>del(b.dataset.delok));
+  if(!C.paste){C.paste=true;document.addEventListener("paste",async ev=>{const pg=$("pCash");if(!pg||!pg.offsetParent||!canEditCash())return;
+    const fs=[...(ev.clipboardData&&ev.clipboardData.files||[])].filter(f=>/^image\//.test(f.type));if(!fs.length)return;ev.preventDefault();
+    const named=fs.map((f,i)=>new File([f],`영수증_${today()}${fs.length>1?"_"+(i+1):""}.png`,{type:f.type}));
+    if(C.edit){await addAtts(C.edit,named);return;}const p=await packAll(named);C.pend.push(...p);render();toast(`붙여 넣은 이미지 ${p.length}개를 첨부했습니다`);});}
   const ab=$("csAttBtn");if(ab)ab.onclick=()=>pickFiles(async fs=>{const p=await packAll(fs);C.pend.push(...p);render();});
   root.querySelectorAll("[data-prm]").forEach(b=>b.onclick=()=>{C.pend.splice(+b.dataset.prm,1);render();});
   root.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>viewAtts(b.dataset.view,0));
