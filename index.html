@@ -350,7 +350,7 @@ button,input,select{font:inherit;color:inherit}
 .rqtag{font-size:10px;font-weight:700;border-radius:5px;padding:0 5px;white-space:nowrap}.rqtag.au{background:var(--line);color:var(--muted)}.rqtag.me{background:var(--forest);color:var(--on-forest)}.rqtag.nd{background:#f6e2b3;color:#8a5a00}
 .rqmid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center}.rqmid b{font-size:16px;color:var(--forest)}.rqmid select{font:inherit;font-size:12px;padding:4px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
 .rqsres{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:10px}.rqsres b{font-size:15px}
-.rqslegend{margin:8px 0 0}.rqhist{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.rqslegend{margin:8px 0 0}.rqconvn{margin:8px 0 0;background:#fff7e0;border:1px solid #f0d58a;border-radius:8px;padding:6px 10px}.rqhist{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
 @media (max-width:900px){.rqcsum{grid-template-columns:1fr 1fr}.rqspec{grid-template-columns:1fr}}
 .chip2{border:1px dashed var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:2px 9px;font-size:11.5px;cursor:pointer;text-align:left}.chip2:hover{border-color:var(--forest)}
 .rqsup{min-width:170px;line-height:1.6}.rqsup .cur b{color:var(--forest)}
@@ -8882,7 +8882,7 @@ function parseSpec(s){s=String(s||"").toLowerCase().replace(/\s+/g,"");const o={
 const BOXU=/^(bx|box|박스|cs|케이스|ctn)$/i;
 /* 양쪽(견적·우리 품목) 규격 값: 직접 넣은 값 → 규격에서 읽은 값 → 없음(확인) */
 function sideQ(it){const P=parseSpec((it.spec||"")+" "+(it.name||""));const pick=(k,f)=>{const mv=num(it[k]);return mv!=null?{v:mv,t:"me"}:P[f]!=null?{v:P[f],t:"auto"}:{v:null,t:"need"};};
-  const box=num(it.qty)!=null?{v:num(it.qty),t:"me"}:P.b!=null?{v:P.b,t:"auto"}:{v:null,t:"need"};
+  const box=num(it.qty)!=null?{v:num(it.qty),t:"auto"}:P.b!=null?{v:P.b,t:"auto"}:{v:null,t:"need"};
   return {w:pick("wq","w"),wu:P.wu||"g",c:pick("cq","c"),b:box};}
 function sideO(m){const P=parseSpec((m.spec||"")+" "+(m.name||""));const ov=(R.ov||{})[m.code]||{};
   const pick=(k,f)=>num(ov[k])!=null?{v:num(ov[k]),t:"me"}:P[f]!=null?{v:P[f],t:"auto"}:{v:null,t:"need"};return {w:pick("w","w"),wu:P.wu||"g",c:pick("c","c"),b:pick("b","b")};}
@@ -9102,7 +9102,8 @@ function specPanel(it,c){const S=c.sq,O=c.so,code=it.code;
     <div class="rqside"><h4>우리 품목</h4><div class="rqsn">${esc(c.m.name)} <span class="muted small">${esc(c.m.spec)}${c.m.unit?" · "+esc(c.m.unit):""} · ${esc(code)}</span></div>
       <div class="rqsgrid">${of("w","무게(낱개)",O.w,O.wu)}${of("c","매수·개수",O.c,"매·개")}${of("b","입수(박스)",O.b,"")}</div></div></div>
     <div class="rqsres">${c.qPer!=null&&c.oPer!=null?`<span><span class="muted small">견적 ${esc(c.basis)}</span> <b class="num">${won(c.qPer)}원</b></span><span><span class="muted small">기존 ${esc(c.basis)}</span> <b class="num">${won(c.oPer)}원</b></span>${diffBadge(c)}`:`<span class="muted">${c.need.length?esc(c.need.join(", "))+"을(를) 넣으면 비교합니다.":"매입 기록이 없어 비교할 수 없습니다."}</span>`}
-      ${c.plain!=null&&c.diff!=null&&Math.abs(c.plain-c.diff)>0.003?`<span class="small muted">단가만 보면 ${c.plain<0?pct(-c.plain)+" 싸":pct(c.plain)+" 비싸"} 보이지만, ${esc(c.basis)}로 맞추면 실제 차이는 ${sgn(c.diff)}예요.</span>`:""}</div>
+      ${c.mode==="basis"&&c.plain!=null&&c.diff!=null&&Math.abs(c.plain-c.diff)>0.003?`<span class="small muted">단가만 보면 ${c.plain<0?pct(-c.plain)+" 싸":pct(c.plain)+" 비싸"} 보이지만, ${esc(c.basis)}로 맞추면 실제 차이는 ${sgn(c.diff)}예요.</span>`:""}</div>
+    ${num(it.conv)!=null?`<p class="small rqconvn">지금은 직접 넣은 <b>환산 ×${esc(it.conv)}</b>로 비교하고 있어요. <button type="button" class="lnk" data-noconv="${esc(it.id)}">환산 지우고 규격으로 비교</button></p>`:""}
     <p class="small muted rqslegend">${tagHtml("auto")} 규격에서 읽은 값 ${tagHtml("me")} 직접 넣은 값(먼저 씀) ${tagHtml("need")} 못 읽은 값 · 칸을 비우면 다시 자동 값으로 돌아가요. 우리 품목 값은 저장돼서 다음 견적에도 쓰여요.</p>
     ${c.sups.length?`<div class="rqhist"><span class="muted small">매입처별 최근 단가</span>${c.sups.slice(0,6).map(x=>`<span class="chip2">${esc(x.sup||"-")} <b class="num">${won(x.p)}</b> <span class="muted">${esc(index().fd(x.d))}</span></span>`).join("")}</div>`:""}`;}
 function cmpHtml(q,I){const rows=cmpRows(q),S=cmpSum(rows);
@@ -9197,6 +9198,7 @@ function bindMain(){const q=R.cur,m=$("rqMain");
   m.querySelectorAll("[data-golink]").forEach(b=>b.onclick=()=>{const it=q.items.find(i=>i.id===b.dataset.golink);if(!it)return;it.link=true;save();R.view="edit";render();setTimeout(()=>{const el=m.querySelector(`[data-f="${it.id}|code"]`);if(el){el.scrollIntoView({block:"center"});el.focus();}},50);});
   m.querySelectorAll("[data-ov]").forEach(el=>el.addEventListener("change",async()=>{const [code,k]=el.dataset.ov.split("|");const v=el.value.trim();R.ov=R.ov||{};const o=Object.assign({},R.ov[code]||{});if(v===""||num(v)==null)delete o[k];else o[k]=num(v);
     if(Object.keys(o).length)R.ov[code]=o;else delete R.ov[code];render();try{await db().doc("rquotes/_spec").set({map:R.ov,savedAt:Date.now()});}catch(e){toast("우리 품목 규격을 저장하지 못했습니다");}}));
+  m.querySelectorAll("[data-noconv]").forEach(b=>b.onclick=()=>{const it=q.items.find(i=>i.id===b.dataset.noconv);if(!it)return;it.conv="";save();render();});
   const so=$("rqSort");if(so)so.onchange=()=>{R.sort=so.value;render();};const fl=$("rqFlt");if(fl)fl.onchange=()=>{R.flt=fl.value;render();};
   const rp=$("rqRep");if(rp)rp.onclick=()=>repDialog(q);const x2=$("rqXlsx2");if(x2)x2.onclick=()=>xlsx(q).catch(()=>toast("엑셀을 만들지 못했습니다"));
   m.querySelectorAll("[data-f]").forEach(el=>{const [id,k]=el.dataset.f.split("|");const it=q.items.find(i=>i.id===id);if(!it)return;
