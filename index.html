@@ -1365,6 +1365,7 @@ td .custlink:hover{color:var(--forest);text-decoration:underline}
 
   <nav class="tabs" aria-label="보기">
     <a href="#margin" data-tab="margin">거래처별 마진</a>
+    <a href="#item" data-tab="item">품목별 마진</a>
     <a href="#suggest" data-tab="suggest">단가 제안</a>
     <a href="#prices" data-tab="prices">매입 최근단가</a>
     <a href="#changes" data-tab="changes">매입 단가변동</a>
@@ -1388,6 +1389,27 @@ td .custlink:hover{color:var(--forest);text-decoration:underline}
       </label>
     </div>
   </div>
+
+  <section id="view-item" data-view hidden>
+    <style>
+    .iv-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.iv-top input{flex:1;min-width:240px}
+    .iv-hits{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}.iv-hit{border:1px solid var(--line);border-radius:999px;background:var(--surface,#fff);padding:4px 12px;font:inherit;font-size:12.5px;cursor:pointer;color:inherit}.iv-hit[aria-pressed="true"]{background:var(--forest);border-color:var(--forest);color:#fff}
+    .iv-card{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:12px;background:var(--surface,#fff)}
+    .iv-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.iv-h h3{margin:0;font-size:17px}.iv-code{font-family:var(--f-num,monospace);color:var(--muted);font-size:12px}
+    .iv-kp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}.iv-kp>div{border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+    .iv-kp span{display:block;font-size:12px;color:var(--muted)}.iv-kp b{display:block;font-size:20px;font-family:var(--f-num,monospace)}.iv-kp i{display:block;font-style:normal;font-size:11.5px;color:var(--muted)}
+    .iv-kp .lo b{color:#b7791f}.iv-kp .ng b{color:#b0412e}
+    .iv-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}.iv-chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px}.iv-chip.cur{border-color:var(--forest);background:rgba(46,91,59,.1)}.iv-chip b{font-family:var(--f-num,monospace)}
+    .iv-warn{margin-top:10px;background:#fff7e0;border:1px solid #f0d58a;border-radius:10px;padding:8px 12px;font-size:12.5px;color:#5b4300}
+    .iv-mg{display:inline-block;border-radius:999px;padding:2px 9px;font-weight:700;font-size:12.5px}.iv-mg.ok{background:#e4f2e8;color:#2f7a4d}.iv-mg.lo{background:#fff2d6;color:#8a5a00}.iv-mg.ng{background:#fbe9e5;color:#b0412e}.iv-mg.na{color:var(--muted)}
+    .iv-row{cursor:pointer}.iv-row:hover td{background:rgba(46,91,59,.05)}.iv-det td{background:rgba(46,91,59,.05);font-size:12.5px}
+    .iv-note{font-size:12px;color:var(--muted);margin:8px 0 0}
+    @media (max-width:820px){.iv-kp{grid-template-columns:1fr 1fr}}
+    </style>
+    <div class="toolbar iv-top"><input type="search" id="iq" placeholder="품목명이나 코드로 찾기 (예: 정통모닝빵)" aria-label="품목 찾기"><button type="button" class="btn" id="iX">엑셀 받기</button></div>
+    <div id="ih" class="iv-hits"></div>
+    <div id="ib"><p class="muted" style="margin:14px 2px">품목을 검색하면 최근 매입가·매출처별 매출가와 마진율을 보여 줍니다.</p></div>
+  </section>
 
   <section id="view-margin" data-view>
     <div class="toolbar">
@@ -3262,8 +3284,57 @@ function exportCust(cu){
   new Book().lines(name+' '+lab,rows).save('마진율_'+name.replace(/[\\\/\?\*\[\]:"<>|]/g,'')+'_'+lab+'_'+mm(st.M)+'.xlsx');
 }
 
+/* ---------- 품목별 마진 ---------- */
+var IV={q:'',code:null,open:{}};
+function ivSq(s){return String(s||'').replace(/[\s()\[\]·,./_\-]/g,'').toLowerCase()}
+function ivMax(){var m=0;SD.rows.forEach(function(r){if(r[0]>m)m=r[0]});return m}
+function ivD90(mx){var y=Math.floor(mx/1e4),mo=Math.floor(mx/100)%100,d=mx%100,t=new Date(Date.UTC(y,mo-1,d)-90*864e5);return t.getUTCFullYear()*1e4+(t.getUTCMonth()+1)*100+t.getUTCDate()}
+function ivHits(q){var k=ivSq(q);if(k.length<2)return [];var seen={},out=[],amt={};SD.rows.forEach(function(r){amt[r[2]]=(amt[r[2]]||0)+r[4]});
+  [SD.items,P.items].forEach(function(src){for(var c in src){if(seen[c])continue;var nm=src[c][0]||'';if(ivSq(nm).indexOf(k)>=0||c.indexOf(q.trim())===0){seen[c]=1;out.push({code:c,name:nm,spec:src[c][1]||'',amt:amt[c]||0,buy:PS.idx.has(c)})}}});
+  out.sort(function(a,b){return b.amt-a.amt||a.name.localeCompare(b.name,'ko')});return out}
+function ivData(code){
+  var it=itemName(code),l=CO.link(code),bc=PS.idx.has(code)?code:(l&&PS.idx.has(l.parent)?l.parent:null),div=bc&&bc!==code?(l&&l.div||1):1;
+  var pl=bc?PS.list.find(function(x){return x.code===bc}):null,rs=pl?pl.rows:[];
+  var bySup={};rs.forEach(function(r){bySup[r[1]]=r});var sups=Object.keys(bySup).map(function(k){var r=bySup[k];return {sup:supName(+k),d:r[0],p:r[4]/div}}).sort(function(a,b){return b.d-a.d});
+  var L=rs.length?rs[rs.length-1]:null,prev=null;for(var j=rs.length-2;j>=0;j--){if(C.sig(rs[j][4],L[4])){prev=rs[j];break}}
+  var cur=CO.cost(code,99999999),curC=cur?cur.c:null;
+  var mx=ivMax(),f90=ivD90(mx),by={},n90=0;
+  SD.rows.forEach(function(r){if(r[2]!==code)return;var cu=r[1],x=by[cu]||(by[cu]={cu:cu,q:0,amt:0,lastD:0,lastP:0,rows:[]});x.q+=r[3];x.amt+=r[4];if(r[0]>=x.lastD){x.lastD=r[0];x.lastP=r[3]?r[4]/r[3]:0}x.rows.push(r);if(r[0]>=f90)n90+=r[3]});
+  var cs=Object.keys(by).map(function(k){var x=by[k];x.name=SD.custs[x.cu]||'';x.avg=x.q?x.amt/x.q:null;var cAt=CO.cost(code,x.lastD);x.costAt=cAt?cAt.c:null;
+    x.mCur=curC!=null&&x.lastP?(x.lastP-curC)/x.lastP:null;x.mAt=x.costAt!=null&&x.lastP?(x.lastP-x.costAt)/x.lastP:null;x.rows.sort(function(a,b){return b[0]-a[0]});return x}).sort(function(a,b){return b.q-a.q});
+  return {code:code,it:it,bc:bc,div:div,how:cur?cur.how:null,L:L,prev:prev,sups:sups,curC:curC,cs:cs,n90:n90,mx:mx}}
+function ivMg(v){if(v==null)return '<span class="iv-mg na">–</span>';return '<span class="iv-mg '+(v<0?'ng':v<0.05?'lo':'ok')+'">'+(v*100).toFixed(1)+'%</span>'}
+function renderItem(){if(!MG||!$('ib'))return;var hits=ivHits(IV.q);
+  $('ih').innerHTML=IV.q.trim().length<2?'':hits.length?'<span class="muted" style="font-size:12px">찾은 품목 '+hits.length+'개'+(hits.length>30?' (매출 많은 30개)':'')+'</span>'+hits.slice(0,30).map(function(x){return '<button type="button" class="iv-hit" data-ic="'+esc(x.code)+'" aria-pressed="'+(x.code===IV.code)+'">'+esc(x.name||x.code)+' <span style="opacity:.7">'+esc(x.code)+'</span></button>'}).join(''):'<span class="muted" style="font-size:12px">찾는 품목이 없습니다.</span>';
+  if(IV.code==null||!hits.some(function(x){return x.code===IV.code}))IV.code=hits.length?hits[0].code:null;
+  $('ih').querySelectorAll('[data-ic]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.ic===IV.code));b.onclick=function(){IV.code=b.dataset.ic;IV.open={};renderItem()}});
+  if(!IV.code){$('ib').innerHTML=IV.q.trim().length<2?'<p class="muted" style="margin:14px 2px">품목을 검색하면 최근 매입가·매출처별 매출가와 마진율을 보여 줍니다.</p>':'';return}
+  var D=ivData(IV.code),top=D.cs[0],m0=top?top.mCur:null;
+  var warn='';if(D.L&&D.prev){var ch=(D.L[4]-D.prev[4])/D.prev[4];if(Math.abs(ch)>=0.03){var pOld=top&&top.lastP?(top.lastP-D.prev[4]/D.div)/top.lastP:null;
+    warn='<div class="iv-warn">'+(ch>0?'⚠ ':'')+fd(D.L[0]).slice(5)+' 매입가가 '+won(D.prev[4]/D.div)+' → '+won(D.L[4]/D.div)+'원으로 '+Math.abs(ch*100).toFixed(1)+'% '+(ch>0?'올랐어요':'내렸어요')+'.'+(top&&pOld!=null&&m0!=null?' 지금 매출가 그대로면 '+esc(top.name)+' 마진율이 '+(pOld*100).toFixed(1)+'% → '+(m0*100).toFixed(1)+'%'+(ch>0?'로 떨어져요':'로 올라요')+'.':'')+'</div>'}}
+  var sp=D.cs.length?'<span>':'';
+  $('ib').innerHTML='<div class="iv-card"><div class="iv-h"><h3>'+esc(D.it[0]||D.code)+'</h3><span class="iv-code">'+esc(D.code)+(D.it[1]?' · '+esc(D.it[1]):'')+(D.it[2]?' · '+esc(D.it[2]):'')+(D.it[3]?' · '+esc(D.it[3]):'')+'</span></div>'
+    +'<div class="iv-kp"><div><span>최근 매입가</span><b>'+won(D.curC)+'</b><i>'+(D.L?esc(supName(D.L[1]))+' · '+fd(D.L[0]):D.how==='manual'?'직접 넣은 원가':'매입 기록 없음')+(D.bc&&D.bc!==D.code?' · 원가 연결('+esc(D.bc)+' ÷ '+D.div+')':'')+'</i></div>'
+    +'<div><span>최근 매출가 (가장 많이 파는 곳)</span><b>'+(top?won(top.lastP):'–')+'</b><i>'+(top?esc(top.name)+' · '+fd(top.lastD):'매출 기록 없음')+'</i></div>'
+    +'<div class="'+(m0==null?'':m0<0?'ng':m0<0.05?'lo':'')+'"><span>마진율 (최근 매입가 기준)</span><b>'+(m0==null?'–':(m0*100).toFixed(1)+'%')+'</b><i>'+(top&&top.mAt!=null?'판매 당시 매입가 기준 '+(top.mAt*100).toFixed(1)+'%':'')+'</i></div>'
+    +'<div><span>매출처</span><b>'+D.cs.length+'곳</b><i>최근 90일 판매 '+Math.round(D.n90).toLocaleString('ko-KR')+'개</i></div></div>'
+    +(D.sups.length?'<div class="muted" style="font-size:12px">매입처별 최근 단가</div><div class="iv-chips">'+D.sups.map(function(s,i){return '<span class="iv-chip'+(i===0?' cur':'')+'">'+esc(s.sup)+' <b>'+won(s.p)+'</b> · '+fd(s.d).slice(5)+'</span>'}).join('')+'</div>':'')+warn+'</div>'
+    +'<div class="iv-card"><h3 style="margin:0 0 8px;font-size:15px">매출처별 매출가 · 마진율</h3>'
+    +(D.cs.length?'<div class="tablebox"><table><thead><tr><th>매출처</th><th class="num">최근 매출가</th><th>최근 판매일</th><th class="num">수량</th><th class="num">평균 매출가</th><th class="num">마진율 (최근 매입가)</th><th class="num">마진율 (판매 당시 매입가)</th></tr></thead><tbody>'
+      +D.cs.map(function(x){var op=!!IV.open[x.cu];return '<tr class="iv-row" data-icu="'+x.cu+'" tabindex="0" aria-expanded="'+op+'"><td><b>'+esc(x.name)+'</b></td><td class="num"><b>'+won(x.lastP)+'</b></td><td>'+fd(x.lastD)+'</td><td class="num">'+Math.round(x.q).toLocaleString('ko-KR')+'</td><td class="num">'+won(x.avg)+'</td><td class="num">'+ivMg(x.mCur)+'</td><td class="num">'+ivMg(x.mAt)+'</td></tr>'
+        +(op?'<tr class="iv-det"><td colspan="7"><table class="mini"><thead><tr><th>판매일</th><th class="num">수량</th><th class="num">매출가</th><th class="num">그때 매입가</th><th class="num">마진율</th></tr></thead><tbody>'+x.rows.slice(0,30).map(function(r){var p=r[3]?r[4]/r[3]:null,c=CO.cost(D.code,r[0]),cc=c?c.c:null;return '<tr><td>'+fd(r[0])+'</td><td class="num">'+r[3]+'</td><td class="num">'+won(p)+'</td><td class="num">'+won(cc)+'</td><td class="num">'+ivMg(p&&cc!=null?(p-cc)/p:null)+'</td></tr>'}).join('')+'</tbody></table>'+(x.rows.length>30?'<p class="iv-note">최근 30건만 보여요.</p>':'')+'</td></tr>':'')}).join('')+'</tbody></table></div>'
+      :'<p class="muted">매출 기록이 없습니다.</p>')
+    +'<p class="iv-note">마진율 = (매출가 − 매입가) ÷ 매출가, VAT 별도. \'판매 당시 매입가\'는 그 판매일까지 들어온 마지막 매입가예요. 5% 아래면 노란색, 0% 아래면 빨간색. 매출처 줄을 누르면 날짜별 판매 기록이 펼쳐져요. 자료 기간 ~'+fd(D.mx)+'</p></div>';
+  $('ib').querySelectorAll('[data-icu]').forEach(function(tr){var t=function(){IV.open[tr.dataset.icu]=!IV.open[tr.dataset.icu];renderItem()};tr.onclick=t;tr.onkeydown=function(e){if(e.key==='Enter')t()}});}
+function itemXlsx(){if(!IV.code){toast('먼저 품목을 검색해 주세요.');return}var D=ivData(IV.code),nm=D.it[0]||D.code;
+  var a=[['품목',nm],['코드',D.code],['규격',D.it[1]||''],['최근 매입가',D.curC!=null?Math.round(D.curC):''],['최근 매입처',D.L?supName(D.L[1]):''],['최근 매입일',D.L?fd(D.L[0]):''],[],['매입처','최근 매입일','최근 단가']];
+  D.sups.forEach(function(s){a.push([s.sup,fd(s.d),Math.round(s.p)])});a.push([]);a.push(['매출처','최근 매출가','최근 판매일','수량','평균 매출가','마진율(최근 매입가)','마진율(판매 당시 매입가)']);
+  D.cs.forEach(function(x){a.push([x.name,Math.round(x.lastP),fd(x.lastD),x.q,x.avg!=null?Math.round(x.avg):'',x.mCur,x.mAt])});
+  var b=new Book();b.add('품목별 마진',a,[22,14,14,10,14,18,20]);var s=b.wb.Sheets[b.wb.SheetNames[0]];for(var r=0;r<a.length;r++)for(var c=5;c<=6;c++){var ref=XLSX.utils.encode_cell({r:r,c:c});if(s[ref]&&typeof s[ref].v==='number')s[ref].z='0.0%'}
+  delete s['!autofilter'];b.save('품목별마진_'+String(nm).replace(/[\\\/\?\*\[\]:"<>|]/g,'')+'.xlsx')}
+
 /* ---------- 라우팅·이벤트 ---------- */
-var TABS=['margin','suggest','prices','changes','link','upload'];
+var TABS=['margin','item','suggest','prices','changes','link','upload'];
 function route(){
   var h=(location.hash||'#margin').slice(1);if(TABS.indexOf(h)<0)h='margin';curTab=h;
   document.querySelectorAll('[data-view]').forEach(function(v){v.hidden=v.id!=='view-'+h});
@@ -3271,12 +3342,13 @@ function route(){
   $('setWrap').hidden=!(h==='margin'||h==='suggest');
   if(MG)renderTop();
 }
-function renderAll(){if(!MG)return;renderTop();renderMargin();renderSuggest();renderPrices();renderChanges();renderLink();renderUpload();if(dState.cust!=null&&$('drawerRoot').querySelector('.wide'))renderCust()}
+function renderAll(){if(!MG)return;renderTop();renderMargin();renderItem();renderSuggest();renderPrices();renderChanges();renderLink();renderUpload();if(dState.cust!=null&&$('drawerRoot').querySelector('.wide'))renderCust()}
 function chipGroup(id,key,fn){$(id).addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;st[key]=b.dataset.v;this.querySelectorAll('.chip').forEach(function(c){c.setAttribute('aria-pressed',c===b?'true':'false')});fn()})}
 function sortHead(id,sk,dk,fn,textKeys){$(id).addEventListener('click',function(e){var th=e.target.closest('th');if(!th||!th.dataset.k)return;var k=th.dataset.k;if(st[sk]===k)st[dk]*=-1;else{st[sk]=k;st[dk]=textKeys.indexOf(k)>=0?1:-1}fn()})}
 window.addEventListener('hashchange',route);route();
 ['mMonth','gMonth'].forEach(function(id){$(id).addEventListener('change',function(){st.M=+this.value;renderTop();renderMargin();renderSuggest()})});
 $('mq').addEventListener('input',function(){st.mq=this.value;renderMargin()});
+$('iq').addEventListener('input',function(){IV.q=this.value;IV.code=null;IV.open={};renderItem()});$('iX').addEventListener('click',itemXlsx);
 sortHead('mh','mSort','mDir',renderMargin,['name']);
 sortHead('gh','gSort','gDir',renderSuggest,['custName','code','name','status']);
 $('gCust').addEventListener('change',function(){st.gCust=this.value;renderSuggest()});
@@ -10721,7 +10793,7 @@ const VIEWS=[
   {v:"cash",l:"시제 관리",hash:"cash",g:"기타",need:k=>k.has("cash"),d:"시제(현금) 입금·출금 기록과 잔액 자동 계산, 월별 보기·엑셀"},
   {v:"expiry",l:"소비기한 점검",hash:"expiry",g:"기타",need:k=>k.has("expiry"),d:"현재고와 입고 소비기한, 현장 수량을 비교해 재고 차이·선입선출·임박 품목 확인, 폐기 기록 (권한 있는 사람 함께 보기)"},
   {v:"users",l:"사용자·권한",hash:"people",owner:1,g:"관리"}];
-const MT=["margin","suggest","prices","changes","link","upload"];
+const MT=["margin","item","suggest","prices","changes","link","upload"];
 function hashToView(h){if(!h||h==="home")return "home";if(h==="slow")return "slow";if(MT.includes(h))return "margin";
   if(h==="upload-all")return "up";if(h==="sales-report")return "rep";if(h==="close")return "close";if(h==="worklog")return "log";if(h==="checklist")return "check";if(h==="cash")return "cash";if(h==="calendar")return "cal";if(h==="items")return "items";if(h==="people")return "users";if(h==="quote")return "quote";if(h==="expiry")return "expiry";if(h==="orders")return "order";return "home";}
 
