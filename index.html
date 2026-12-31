@@ -5563,6 +5563,14 @@ span.ck{cursor:default}
     return { kind: parsed.kind, nameDate: nameDate(fileName, dates[0]), innerDate: dates[0] || '', otherDates: dates.slice(1), lines: rows.length, total: Math.round(rows.reduce((a, r) => a + r.sup, 0)), agg, brands, cars };
   }
 
+  /* 바뀐 고메 거래처 아이디(고메-구미/일배, 예전 고메구미(일배)·고메신신대방 등)도 매장 이름으로 찾기 */
+  const coreOf = s => str(s).replace(/\s+/g, '').replace(/\(\d+\)$/, '').replace(/[\/(]?일배\)?$/, '').replace(/^(주식회사|\(주\)|㈜)/, '').replace(/고메스퀘어|고메코리아/g, '').replace(/[()]/g, '').replace(/^고메-?/, '').replace(/^(신신|NC)(?=[가-힣])/, '').replace(/점$/, '').replace(/아울렛$/, '');
+  function fuzzyStore(store, stores, alias) {
+    const t = str(store); if (!/고메/.test(t)) return null; const k = coreOf(t); if (k.length < 2) return null;
+    // 예전 아이디로 등록한 별칭(고메(광주상무)→마초스테이크 등)은 새 아이디에도 그대로
+    for (const [ak, av] of Object.entries(alias || {})) if (/고메/.test(ak) && coreOf(ak) === k) { const hit = stores.find(s => nk(s.name) === nk(av)); if (hit) return hit; }
+    const cand = stores.filter(s => /고메/.test(s.name)); const core = s => coreOf(s.name);
+    return cand.find(s => core(s) === k) || cand.find(s => core(s).length >= 2 && (k.startsWith(core(s)) || core(s).startsWith(k))) || cand.find(s => core(s).length >= 2 && (k.includes(core(s)) || core(s).includes(k))) || null; }
   /* 매장 목록(설정) + 파일들 → 화면·엑셀용 집계 */
   function build(files, cfg) {
     const stores = cfg.stores.map(s => Object.assign({}, s));
@@ -5577,7 +5585,7 @@ span.ck{cursor:default}
         if (cfg.ignore && cfg.ignore[nk(store)]) continue;
         // '고메스퀘어(신대방점)(2)'처럼 같은 매장 두 번째 주문은 원래 매장으로
         const base = store.replace(/\s*\(\d+\)\s*$/, '');
-        const target = byKey.get(nk(store)) || (alias[nk(store)] && byKey.get(nk(alias[nk(store)]))) || (base !== store && byKey.get(nk(base)));
+        const target = byKey.get(nk(store)) || (alias[nk(store)] && byKey.get(nk(alias[nk(store)]))) || (base !== store && byKey.get(nk(base))) || fuzzyStore(store, stores, alias);
         if (!target) { const u = unmatched.get(store) || { store, sup: 0, cars: new Set(), files: new Set(), brand: brandOf(store) }; u.sup += sup; if (car) u.cars.add(normCar(car)); u.files.add(f.name); unmatched.set(store, u); continue; }
         const a = amt.get(target.name); a[TEMPS.includes(temp) ? temp : '실온'] += sup; a.has = true; if (car) a.fileCars.add(normCar(car)); a.files.add(f.name);
       }
@@ -5676,7 +5684,7 @@ span.ck{cursor:default}
     const alias = cfg.aliases || {}; const byKey = new Map(cfg.stores.map(s => [nk(s.name), s.name]));
     for (const f of files) { if (!f.include) continue; for (const [store, temp, sup, car, n] of f.agg) {
       if (/^\[숙성도\]/.test(store)) continue;
-      const base = store.replace(/\s*\(\d+\)\s*$/, ''); const nm = byKey.get(nk(store)) || (alias[nk(store)] && byKey.get(nk(alias[nk(store)]))) || (base !== store && byKey.get(nk(base))); if (!nm) continue;
+      const base = store.replace(/\s*\(\d+\)\s*$/, ''); const nm = byKey.get(nk(store)) || (alias[nk(store)] && byKey.get(nk(alias[nk(store)]))) || (base !== store && byKey.get(nk(base))) || (fuzzyStore(store, cfg.stores, alias) || {}).name; if (!nm) continue;
       dws.addRow([ship.replace(/-/g, '/'), '', `${f.name} (${n}줄)`, '', '', '', sup, '', '', store, '', '', nm, temp, normCar(car) || car, '']); } }
     widths.forEach((w, i) => { if (w) dws.getColumn(i + 1).width = w; });
     wb.calcProperties = Object.assign(wb.calcProperties || {}, { fullCalcOnLoad: true });
